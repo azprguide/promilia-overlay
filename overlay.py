@@ -1,0 +1,1474 @@
+# -*- coding: utf-8 -*-
+"""프로밀리아 가이드 모험맵 오버레이 (2026-12-13 사용자 지시)
+
+1차: 「오버레이 실행 → 로그인 화면(회원 · 비회원) → 지도만 게임 위에 · 항목(모험맵 / 파밍루트) 선택은 별도 창 · 트래커(메모리 · 이미지 · 화면 공유) 내장」
+2차(같은 날): 「모험맵을 그냥 옮겨 둔 것 같음 → 화면 왼쪽 툴바 · 사이트 아이콘(Sparkle)을 누르면 펼쳐지며 사이트 메뉴(가이드 · 모험맵 · 도감 · 관측 · 캠프 · 자료실)
+  · 고르면 그 페이지를 오버레이 창으로 · 창마다 위 막대(_ㅁX 왼쪽)에 투명도 조절 막대(규칙 통일) · 모험맵 내 위치를 직관적으로 · 설정의 지도 창 투명도 삭제」
+주요 목적: 모험맵 항목 체크 + 파밍 루트를 게임 위에 띄워 놓고 플레이
+
+창 (모두 WebView2 = Windows 내장 엣지 엔진 · 같은 브라우저 저장소 · 모두 '항상 위')
+- 시작 화면  /ov?v=start — 회원 로그인 · 비회원으로 시작 → 툴바
+- 툴바      /ov?v=bar — 화면 왼쪽 · 접힘 = Sparkle 한 칸 · 펼침 = 사이트 메뉴 + 계정 · 클릭 통과 · 모두 숨기기 · 설정 · 끄기 (창 크기 = 페이지가 알려 준 내용 크기)
+- 페이지 창  툴바에서 고른 사이트 페이지 (프로그램이 문서를 만들 때 html.pg-embed → 사이트 탑바 · 바닥 없이 내용만)
+- 모험맵    항목 창 /map?ov=1 + 지도 창(항목 창 페이지가 window.open('', 'pgOvMap') 으로 연 창을 받아 넣으면 페이지가 지도 칸만 옮김 · 작은 창 PiP 방식)
+- 설정 · 계정 /ov?v=set · /ov?v=start&acct=1
+- 창 규칙(툴바 빼고 모두): 위 막대 = ✦ 제목(끌어 옮기기 · 두 번 = 최대화) · 투명도 막대(끌기 · 휠) · _ 숨기기(툴바에서 다시) · ㅁ 최대화 · X 닫기 · 가장자리 = 크기
+- 클릭 통과(툴바 · 설정 · 단축키): 페이지 · 모험맵 창을 눌러도 아래 게임이 눌림 (툴바 · 시작 · 설정 · 계정 창은 그대로)
+- 사이트 쪽 코드: promilia-guide/ov.html · assets/ov.js|css · map-page.js 「오버레이 프로그램」 묶음 · common.js PG_EMBED · theme.css html.pg-embed
+
+내 위치(트래커) 엔진: 이 exe 를 `--engine mem|img` 로 한 번 더 켜서 기존 트래커(promilia-tracker · promilia-tracker2)의 main() 을 화면 없이(--nogui) 돌림
+- 같은 웹소켓 ws://127.0.0.1:46822 → 사이트 「내 위치」가 그대로 붙음 · 메모리 = 게임이 관리자 권한이라 고를 때만 관리자 권한(UAC)으로 켬
+- 엔진 설정 · 지도 자료 · 진단 로그는 %LOCALAPPDATA%\\PromiliaOverlay\\engine-<mem|img>\\ · 오버레이가 꺼지면 엔진도 꺼짐(부모 프로세스 · 끄기 이벤트 감시)
+- 이미 따로 켠 트래커가 포트를 쓰고 있으면 그 트래커에 붙음(external) · 화면 공유 = 사이트 방식 그대로
+게임은 건드리지 않음: 오버레이는 별도 창일 뿐(주입 없음) · 메모리 엔진은 기존 메모리 트래커와 같이 읽기만
+
+자료 폴더 %LOCALAPPDATA%\\PromiliaOverlay — settings.json(창 자리 · 투명도 · 단축키 · 클릭 통과) · overlay.log · WebView2\\(로그인 · 비회원 기록) · engine-*\\
+실행 인수: --site <주소>(시험: http://127.0.0.1:8791) · --debug(개발자 도구 · 원격 디버깅 9333)
+"""
+import os
+import sys
+import json
+import time
+import ctypes
+import socket
+import threading
+import traceback
+import subprocess
+import webbrowser
+from ctypes import wintypes
+from urllib.parse import urlparse
+
+VER = '1.0.0'   # 12-13 사용자 지시: 배포하겠다고 할 때까지 1.0.0 그대로 고치며 빌드
+NAME = '프로밀리아 모험맵 오버레이'
+
+
+def _arg(name):
+    a = sys.argv
+    return a[a.index(name) + 1] if name in a and a.index(name) + 1 < len(a) else ''
+
+
+SITE = (_arg('--site') or 'https://azprguide.xyz').rstrip('/')
+PANEL_URL = SITE + '/map?ov=1'
+IN_HOSTS = {urlparse(SITE).hostname or '', 'azprguide.xyz', 'www.azprguide.xyz'}
+LOGIN_HOSTS = ('accounts.google.com', 'accounts.google.co.kr')   # 구글 로그인(사이트 → 구글 → 사이트)은 창 안에서
+DEBUG = '--debug' in sys.argv
+PORT = 46822
+FROZEN = getattr(sys, 'frozen', False)
+BASE = getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # 개발: AI Code\azprguide.xyz (트래커 소스 폴더들)
+PROFILE = ''.join(c for c in _arg('--profile') if c.isalnum())[:20]   # 시험: 따로 도는 오버레이(자료 폴더 · 한 번만 실행 이름이 따로) — 켜 둔 오버레이를 건드리지 않고 확인
+DATA = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'PromiliaOverlay' + ('-' + PROFILE if PROFILE else ''))
+os.makedirs(DATA, exist_ok=True)
+CFG_PATH = os.path.join(DATA, 'settings.json')
+LOG_PATH = os.path.join(DATA, 'overlay.log')
+
+DEF_CFG = dict(wins={}, alpha={}, bar_pos=None, click_through=False, diag='',   # diag = 로그 수집 동의 'yes' · 'no' (기존 트래커와 같은 동의 · 엔진 설정에도 같이 적음)      # wins = 창 자리 { 키: [x, y, w, h] } · alpha = 창 투명도 { 키: 0.2~1 }
+               hk_toggle='Ctrl+Shift+M', hk_click='Ctrl+Shift+L')        # 단축키: 오버레이 창 모두 숨기기 · 보이기 / 클릭 통과
+C = dict(bg=(11, 11, 13), bar=(19, 19, 23), hov=(40, 40, 48), line=(42, 42, 49), tx=(241, 238, 230), tx2=(162, 159, 151),
+         gold=(217, 181, 106), danger=(140, 35, 35))
+
+
+# ── 기록 · 설정 ───────────────────────────────────────
+def log(*a):
+    try:
+        if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > 512 * 1024:
+            os.replace(LOG_PATH, LOG_PATH + '.old')
+        with open(LOG_PATH, 'a', encoding='utf-8') as f:
+            f.write(time.strftime('%Y-%m-%d %H:%M:%S ') + ' '.join(str(x) for x in a) + '\n')
+    except Exception:
+        pass
+
+
+def load_cfg():
+    cfg = json.loads(json.dumps(DEF_CFG))
+    try:
+        with open(CFG_PATH, encoding='utf-8') as f:
+            cfg.update({k: v for k, v in json.load(f).items() if k in DEF_CFG})
+    except Exception:
+        pass
+    return cfg
+
+
+def save_cfg(cfg):
+    try:
+        tmp = CFG_PATH + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, CFG_PATH)
+    except Exception as e:
+        log('설정 저장 실패', e)
+
+
+# ── Win32 ─────────────────────────────────────────────
+user32 = ctypes.WinDLL('user32', use_last_error=True)
+kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+shell32 = ctypes.WinDLL('shell32', use_last_error=True)
+LONG_PTR = ctypes.c_ssize_t
+user32.GetWindowLongPtrW.restype = LONG_PTR
+user32.GetWindowLongPtrW.argtypes = (wintypes.HWND, ctypes.c_int)
+user32.SetWindowLongPtrW.restype = LONG_PTR
+user32.SetWindowLongPtrW.argtypes = (wintypes.HWND, ctypes.c_int, LONG_PTR)
+user32.SetLayeredWindowAttributes.argtypes = (wintypes.HWND, wintypes.COLORREF, wintypes.BYTE, wintypes.DWORD)
+user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT)
+user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+user32.IsIconic.argtypes = (wintypes.HWND,)
+user32.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+user32.SendMessageW.restype = LONG_PTR
+user32.RegisterHotKey.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT)
+user32.UnregisterHotKey.argtypes = (wintypes.HWND, ctypes.c_int)
+user32.PostThreadMessageW.argtypes = (wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+kernel32.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
+kernel32.CreateMutexW.restype = wintypes.HANDLE
+kernel32.CreateEventW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR)
+kernel32.CreateEventW.restype = wintypes.HANDLE
+kernel32.OpenEventW.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
+kernel32.OpenEventW.restype = wintypes.HANDLE
+kernel32.SetEvent.argtypes = (wintypes.HANDLE,)
+kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+kernel32.WaitForMultipleObjects.argtypes = (wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE), wintypes.BOOL, wintypes.DWORD)
+kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+
+GWL_EXSTYLE = -20
+WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_NOACTIVATE = 0x80000, 0x20, 0x08000000
+LWA_ALPHA = 2
+HWND_TOPMOST, HWND_TOP = wintypes.HWND(-1), wintypes.HWND(0)
+SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW = 1, 2, 0x10, 0x40
+SW_SHOWNOACTIVATE, SW_RESTORE = 4, 9
+WM_NCLBUTTONDOWN, HTCAPTION, WM_HOTKEY, WM_QUIT, WM_APP = 0xA1, 2, 0x312, 0x12, 0x8000
+MOD = {'alt': 1, 'ctrl': 2, 'control': 2, 'shift': 4, 'win': 8}
+MOD_NOREPEAT = 0x4000
+SYNCHRONIZE = 0x00100000
+
+try:   # 화면 배율을 직접 다룸 (4K 에서 흐려지지 않게)
+    user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+except Exception:
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        pass
+
+
+def parse_hotkey(spec):
+    """'Ctrl+Shift+M' → (mods, vk) · 잘못되면 None"""
+    if not spec:
+        return None
+    mods, vk = 0, None
+    for p in [x.strip().lower() for x in str(spec).split('+') if x.strip()]:
+        if p in MOD:
+            mods |= MOD[p]
+        elif len(p) == 1 and p.isalnum():
+            vk = ord(p.upper())
+        elif p[0] == 'f' and p[1:].isdigit() and 1 <= int(p[1:]) <= 24:
+            vk = 0x70 + int(p[1:]) - 1
+        else:
+            return None
+    return (mods, vk) if vk else None
+
+
+def is_admin():
+    try:
+        return bool(shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def port_open():
+    try:
+        with socket.create_connection(('127.0.0.1', PORT), timeout=0.25):
+            return True
+    except OSError:
+        return False
+
+
+# ── 트래커 엔진 (이 exe 를 --engine 으로 켰을 때) ─────────
+def run_engine():
+    """기존 트래커(main · --nogui)를 그대로 돌림 — 웹소켓 서버 + 좌표 찾기 · 오버레이(부모)가 꺼지거나 끄기 이벤트가 오면 끝"""
+    kind = _arg('--engine')
+    parent = int(_arg('--parent') or 0)
+    stop = _arg('--stop')
+    eng_dir = os.path.join(DATA, 'engine-' + kind)
+    os.makedirs(eng_dir, exist_ok=True)
+
+    def elog(*a):
+        try:
+            with open(os.path.join(eng_dir, 'engine.log'), 'a', encoding='utf-8') as f:
+                f.write(time.strftime('%Y-%m-%d %H:%M:%S ') + ' '.join(str(x) for x in a) + '\n')
+        except Exception:
+            pass
+
+    # 12-13 사용자 제보 「이미지 트래커 사용 중에 꺼짐으로 돌아감」: 트래커 main(--nogui)은 1초마다 상태를 print 하는데, exe 를 출력 연결(DEVNULL)과 함께 켜면
+    #   그 출력이 cp949 로 열려 「미니맵을 찾는 중 — …」의 긴 줄표(—)를 못 써서 UnicodeEncodeError 로 엔진이 죽었음 → 출력은 UTF-8 로 버림
+    try:
+        sys.stdout = sys.stderr = open(os.devnull, 'w', encoding='utf-8', errors='replace')
+    except Exception:
+        pass
+
+    def watch():
+        hs = []
+        if parent:
+            h = kernel32.OpenProcess(SYNCHRONIZE, False, parent)
+            if h:
+                hs.append(h)
+        if stop:
+            h = kernel32.OpenEventW(SYNCHRONIZE, False, stop)
+            if h:
+                hs.append(h)
+        if hs:
+            arr = (wintypes.HANDLE * len(hs))(*hs)
+            kernel32.WaitForMultipleObjects(len(hs), arr, False, 0xFFFFFFFF)
+        else:
+            while True:
+                time.sleep(2)
+                h = kernel32.OpenProcess(SYNCHRONIZE, False, parent) if parent else None
+                if not h:
+                    break
+                kernel32.CloseHandle(h)
+        elog('끝 (오버레이 종료 또는 끄기)')
+        os._exit(0)
+
+    threading.Thread(target=watch, daemon=True).start()
+    if not FROZEN:   # 개발: 트래커 소스 폴더에서 불러옴 (공용 파일은 promilia-tracker-common 이 기준)
+        for d in ('promilia-tracker2' if kind == 'img' else 'promilia-tracker', 'promilia-tracker-common'):
+            sys.path.insert(0, os.path.join(ROOT, d))
+    sys.argv = [sys.argv[0], '--nogui']
+    try:
+        import importlib
+        T = importlib.import_module('tracker' if kind == 'mem' else 'tracker2')
+        T.HERE = eng_dir
+        T.CFG_PATH = os.path.join(eng_dir, os.path.basename(T.CFG_PATH))
+        if hasattr(T, 'SCENES_PATH'):   # 메모리 트래커의 장면 이름표 — exe 옆이 아니라 엔진 자료 폴더에
+            T.SCENES_PATH = os.path.join(eng_dir, os.path.basename(T.SCENES_PATH))
+        elog('시작', kind, getattr(T, 'VER', ''), '관리자' if is_admin() else '일반 권한')
+        threading.Thread(target=engine_ctl, args=(T, eng_dir, elog), daemon=True).start()
+        T.main()
+    except SystemExit:
+        pass
+    except Exception:
+        elog('오류', traceback.format_exc())
+        os._exit(3)
+
+
+def engine_ctl(T, eng_dir, elog):
+    """12-13 사용자 지시(외부 기기 연결 · 로그 생성): 오버레이 ↔ 엔진(별도 프로세스 · 메모리는 관리자 권한) 제어 — 엔진 폴더의 파일로 주고받음
+    오버레이가 ctl-in.json { id, op } 를 쓰면 실행: remote { on } · remote_new · diag { yes } · dump(진단용 지금 상태 + 미니맵 조각을 dump\\ 에)
+    엔진은 ctl-state.json 에 { remote, code, rstate, viewers, rerr, diag, done } 를 바뀔 때마다 씀 (외부 기기 연결 = 트래커의 relay.py 그대로 · 설정은 엔진 cfg)"""
+    import diag
+    import relay
+    cin, cst = os.path.join(eng_dir, 'ctl-in.json'), os.path.join(eng_dir, 'ctl-state.json')
+    for p in (cin, cst):   # 지난번 실행에서 남은 것
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    last_id, done, last = None, None, None
+    while True:
+        St = T.St
+        try:
+            if os.path.exists(cin):
+                with open(cin, encoding='utf-8') as f:
+                    d = json.load(f)
+                if d.get('id') != last_id:
+                    last_id, op = d.get('id'), d.get('op')
+                    if op == 'remote':
+                        St.cfg['remote'] = bool(d.get('on'))
+                        if St.cfg['remote'] and not St.cfg.get('remote_code'):
+                            St.cfg['remote_code'] = relay.new_code()
+                        T.save_cfg()
+                    elif op == 'remote_new':
+                        St.cfg['remote_code'] = relay.new_code()
+                        St.remote_restart = True
+                        T.save_cfg()
+                    elif op == 'diag':
+                        St.cfg['diag'], St.cfg['diag_ver'] = ('yes' if d.get('yes') else 'no'), diag.CONSENT_VER
+                        T.save_cfg()
+                        diag.set_on(bool(d.get('yes')))
+                    elif op == 'dump':
+                        dd = os.path.join(eng_dir, 'dump')
+                        os.makedirs(dd, exist_ok=True)
+                        for n in os.listdir(dd):
+                            os.remove(os.path.join(dd, n))
+                        snap = {k: getattr(St, k, None) for k in ('state', 'msg', 'game', 'server', 'clients', 'error', 'debug', 'city', 'method')}
+                        snap['score'] = round(float(getattr(St, 'score', 0) or 0), 3)
+                        with open(os.path.join(dd, '엔진상태.json'), 'w', encoding='utf-8') as f:
+                            json.dump(snap, f, ensure_ascii=False, indent=1, default=str)
+                        for i, (t, im) in enumerate(list(diag.S.get('crops') or [])):
+                            im.save(os.path.join(dd, f'미니맵_{i + 1}_{time.strftime("%H%M%S", time.localtime(t))}.png'), 'PNG')
+                    done = last_id
+            s = json.dumps(dict(remote=bool(St.cfg.get('remote')), code=St.cfg.get('remote_code') or '', rstate=getattr(St, 'remote', 'off'),
+                                viewers=int(getattr(St, 'viewers', 0) or 0), rerr=bool(getattr(St, 'remote_msg', '')), diag=diag.consent(St.cfg) or '', done=done),
+                           ensure_ascii=False)
+            if s != last:
+                tmp = cst + '.tmp'
+                with open(tmp, 'w', encoding='utf-8') as f:
+                    f.write(s)
+                os.replace(tmp, cst)
+                last = s
+        except Exception as e:
+            elog('제어 오류', type(e).__name__, e)
+        time.sleep(0.35)
+
+
+class SEI(ctypes.Structure):
+    _fields_ = [('cbSize', wintypes.DWORD), ('fMask', wintypes.ULONG), ('hwnd', wintypes.HWND), ('lpVerb', wintypes.LPCWSTR),
+                ('lpFile', wintypes.LPCWSTR), ('lpParameters', wintypes.LPCWSTR), ('lpDirectory', wintypes.LPCWSTR), ('nShow', ctypes.c_int),
+                ('hInstApp', wintypes.HINSTANCE), ('lpIDList', ctypes.c_void_p), ('lpClass', wintypes.LPCWSTR), ('hkeyClass', wintypes.HKEY),
+                ('dwHotKey', wintypes.DWORD), ('hIconOrMonitor', wintypes.HANDLE), ('hProcess', wintypes.HANDLE)]
+
+
+shell32.ShellExecuteExW.argtypes = (ctypes.POINTER(SEI),)
+
+
+class Engine:
+    """엔진 켜기 · 끄기 · 상태(off · starting · ready · external · denied · failed · exited) — 상태가 바뀌면 on_change()"""
+
+    def __init__(self, on_change):
+        self.kind, self.state, self.gen = 'off', 'off', 0
+        self.proc = None       # 일반 권한: Popen
+        self.hproc = None      # 관리자 권한: ShellExecuteEx 핸들
+        self.ev = None
+        self.on_change = on_change
+        self.lock = threading.Lock()
+
+    def _set(self, gen, state):
+        if gen != self.gen or self.state == state:
+            return
+        self.state = state
+        log('엔진', self.kind, state)
+        self.on_change()
+
+    def _cmd(self, extra):
+        if FROZEN:
+            return sys.executable, extra
+        py = sys.executable
+        pyw = os.path.join(os.path.dirname(py), 'pythonw.exe')
+        return (pyw if os.path.exists(pyw) else py), [os.path.abspath(__file__)] + extra
+
+    def start(self, kind):
+        with self.lock:
+            self._stop()
+            self.gen += 1
+            gen, self.kind = self.gen, kind
+            self.state = 'off'
+        if kind not in ('mem', 'img'):
+            self.kind = 'off'
+            self.on_change()
+            return
+        threading.Thread(target=self._run, args=(gen, kind), daemon=True).start()
+
+    def _run(self, gen, kind):
+        if port_open():
+            return self._set(gen, 'external')   # 따로 켠 트래커가 이미 있음 → 그 트래커에 붙음
+        self._set(gen, 'starting')
+        name = f'Local\\PromiliaOverlay.stop.{os.getpid()}.{gen}'
+        ev = kernel32.CreateEventW(None, True, False, name)
+        exe, args = self._cmd(['--engine', kind, '--parent', str(os.getpid()), '--stop', name] + (['--profile', PROFILE] if PROFILE else []))   # 시험 프로필이면 엔진 자료도 그 폴더
+        try:
+            if kind == 'mem' and not is_admin():   # 게임이 관리자 권한 → 메모리 읽기도 관리자 권한
+                sei = SEI(cbSize=ctypes.sizeof(SEI), fMask=0x40 | 0x400, lpVerb='runas', lpFile=exe,   # NOCLOSEPROCESS · FLAG_NO_UI
+                          lpParameters=subprocess.list2cmdline(args), lpDirectory=DATA, nShow=0)
+                if not shell32.ShellExecuteExW(ctypes.byref(sei)):
+                    err = ctypes.get_last_error()
+                    kernel32.CloseHandle(ev)
+                    return self._set(gen, 'denied' if err == 1223 else 'failed')
+                with self.lock:
+                    if gen != self.gen:
+                        kernel32.SetEvent(ev)
+                        return
+                    self.hproc, self.ev = sei.hProcess, ev
+            else:
+                p = subprocess.Popen([exe] + args, cwd=DATA, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     creationflags=0x08000000)   # CREATE_NO_WINDOW
+                with self.lock:
+                    if gen != self.gen:
+                        kernel32.SetEvent(ev)
+                        return
+                    self.proc, self.ev = p, ev
+        except Exception as e:
+            log('엔진 시작 실패', e)
+            return self._set(gen, 'failed')
+        t0 = time.time()
+        while gen == self.gen:   # 포트가 열리면 ready · 프로세스가 끝나면 exited
+            if self._dead():
+                # 12-13: 엔진이 예상 밖으로 끝나면 이미지 엔진은 5분에 3번까지 저절로 다시 켬(메모리는 관리자 권한 창이 또 떠서 다시 켜지 않음)
+                now = time.time()
+                self.crashes = [t for t in getattr(self, 'crashes', []) if now - t < 300] + [now]
+                log('엔진 끝남', kind, '(다시 켬)' if kind == 'img' and len(self.crashes) <= 3 else '')
+                if kind == 'img' and len(self.crashes) <= 3:
+                    threading.Thread(target=lambda: (time.sleep(1.5), gen == self.gen and self.start(kind)), daemon=True).start()
+                    return self._set(gen, 'starting')
+                return self._set(gen, 'exited')
+            if self.state != 'ready' and port_open():
+                self._set(gen, 'ready')
+            if self.state == 'starting' and time.time() - t0 > 60:
+                self._set(gen, 'failed')
+            time.sleep(0.4)
+
+    def _dead(self):
+        if self.proc is not None:
+            return self.proc.poll() is not None
+        if self.hproc:
+            code = wintypes.DWORD()
+            return bool(kernel32.GetExitCodeProcess(self.hproc, ctypes.byref(code))) and code.value != 259   # STILL_ACTIVE
+        return False
+
+    def _stop(self):
+        if self.ev:
+            kernel32.SetEvent(self.ev)
+        p, hp = self.proc, self.hproc
+        if p is not None:
+            try:
+                p.wait(3)
+            except Exception:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+        if hp:
+            kernel32.WaitForSingleObject(hp, 3000)
+            kernel32.CloseHandle(hp)
+        if self.ev:
+            kernel32.CloseHandle(self.ev)
+        self.proc = self.hproc = self.ev = None
+        if p is not None or hp:   # 포트가 닫힐 때까지 잠깐 (바로 다시 켤 때 '따로 켠 트래커'로 잘못 보지 않게)
+            for _ in range(15):
+                if not port_open():
+                    break
+                time.sleep(0.2)
+
+    def stop(self):
+        with self.lock:
+            self.gen += 1
+            self._stop()
+            self.kind, self.state = 'off', 'off'
+
+
+# ── 한 번만 실행 (두 번째로 켜면 켜진 쪽 항목 창을 보여 줌) ──
+SHOW_EVENT = 'Local\\PromiliaOverlay.show' + PROFILE
+
+
+def single_instance():
+    kernel32.CreateMutexW(None, False, 'Local\\PromiliaOverlay.single' + PROFILE)
+    if ctypes.get_last_error() == 183:
+        h = kernel32.OpenEventW(0x0002, False, SHOW_EVENT)
+        if h:
+            kernel32.SetEvent(h)
+        return False
+    return True
+
+
+# ── 화면 ──────────────────────────────────────────────
+def run_ui():
+    import clr
+    clr.AddReference('System.Windows.Forms')
+    clr.AddReference('System.Drawing')
+    ctypes.WinDLL(os.path.join(BASE, 'wv2', 'WebView2Loader.dll'))
+    clr.AddReference(os.path.join(BASE, 'wv2', 'Microsoft.Web.WebView2.Core.dll'))
+    clr.AddReference(os.path.join(BASE, 'wv2', 'Microsoft.Web.WebView2.WinForms.dll'))
+    import System.Windows.Forms as WF
+    import System.Drawing.Drawing2D as D2
+    from System import Action, String
+    from System.Reflection import BindingFlags
+    from System.Threading.Tasks import Task
+    from System.Drawing import Color, Font, FontStyle, Size, Point, PointF, Icon, Rectangle, ContentAlignment, Pen, SolidBrush
+    from Microsoft.Web.WebView2.WinForms import WebView2
+    from Microsoft.Web.WebView2.Core import CoreWebView2Environment, CoreWebView2EnvironmentOptions, CoreWebView2PermissionState
+
+    WF.Application.EnableVisualStyles()
+    cfg = load_cfg()
+    cfg.setdefault('wins', {})
+    cfg.setdefault('alpha', {})
+    if not isinstance(cfg['wins'], dict):
+        cfg['wins'] = {}
+    if not isinstance(cfg['alpha'], dict):
+        cfg['alpha'] = {}
+    S = (user32.GetDpiForSystem() or 96) / 96.0
+    px = lambda v: int(round(v * S))
+    col = lambda k: Color.FromArgb(*C[k])
+    ui_font, ui_bold, small_font = Font('Malgun Gothic', 9.0), Font('Malgun Gothic', 9.0, FontStyle.Bold), Font('Malgun Gothic', 7.5, FontStyle.Bold)
+    ico_font, sym_font = Font('Segoe MDL2 Assets', 9.0), Font('Segoe UI Symbol', 10.0)
+    ico_path = os.path.join(BASE, 'assets', 'overlay.ico')
+    app_icon = Icon(ico_path) if os.path.exists(ico_path) else None
+    st = dict(click=bool(cfg.get('click_through')), env=None, quitting=False, started=False, hk_ok={}, hk_tid=None, hk_pause=False,
+              all_hidden=False, hidden_keys=[], n_pages=0)
+    W = {}   # 열린 창: 키 → OvWin  (bar · start · acct · set · /map · /map:view · 페이지 주소)
+    NO_CT = ('bar', 'start', 'acct', 'set')   # 클릭 통과를 걸지 않는 창
+    tip = WF.ToolTip()
+    # 문서가 막 만들어진 때는 <html> 이 아직 없음 → 생기는 즉시 pg-embed (첫 화면 전에 · 사이트 탑바 · 바닥 숨김 = theme.css · 사이트 common.js 도 UA 로 한 번 더)
+    EMBED_JS = ("(function(){var a=function(){var e=document.documentElement;if(e){e.classList.add('pg-embed');return true}};"
+                "if(!a()){new MutationObserver(function(m,o){if(a())o.disconnect()}).observe(document,{childList:true})}})();")
+
+    def hwnd_of(form):
+        return int(form.Handle.ToInt64())
+
+    def dwm(form, attr, val):
+        try:
+            v = wintypes.DWORD(val)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd_of(form)), attr, ctypes.byref(v), 4)
+        except Exception:
+            pass
+
+    def wa_():
+        return WF.Screen.PrimaryScreen.WorkingArea
+
+    def on_screen(r):
+        return any(sc.WorkingArea.IntersectsWith(Rectangle(r.X + 40, r.Y + 8, max(60, r.Width - 80), 30)) for sc in WF.Screen.AllScreens)
+
+    def invoke(fn):
+        try:
+            if not st['quitting'] and host_form.IsHandleCreated:
+                host_form.BeginInvoke(Action(fn))
+        except Exception:
+            pass
+
+    def host_of(u):
+        try:
+            return (urlparse(u).hostname or '').lower()
+        except Exception:
+            return ''
+
+    def double_buffer(ctrl):
+        try:
+            ctrl.GetType().GetProperty('DoubleBuffered', BindingFlags.NonPublic | BindingFlags.Instance).SetValue(ctrl, True, None)
+        except Exception:
+            pass
+
+    # ══════════ 오버레이 창 (모든 창 같은 규칙: 위 막대 = 제목 · 투명도 막대 · _ ㅁ X) ══════════
+    class OvWin:
+        def __init__(self, key, title, url, bounds, bar=True, alpha=0.95, map_view=False, page=False):
+            self.key, self.url, self.map_view, self.page = key, url, map_view, page
+            self.pair = None
+            self.icon, self.iconized = None, False   # 모험맵 한쪽을 닫았을 때의 작은 아이콘 창
+            self.closing = False
+            self.pending = None          # 지도 창: 팝업을 받을 준비가 되면 할 일
+            self.alpha = float(cfg['alpha'].get(key, alpha)) if (bar or key == 'bar') else 1.0   # 툴바도 투명도(툴바 아래 막대 · 12-13)
+            self.alpha = min(1.0, max(0.2, self.alpha))
+            f = self.form = WF.Form()
+            f.Text = ''
+            f.ShowInTaskbar = False
+            f.TopMost = True
+            f.StartPosition = WF.FormStartPosition.Manual
+            f.BackColor = col('bg')
+            if app_icon:
+                f.Icon = app_icon
+            if bar:
+                f.ControlBox = False
+                f.FormBorderStyle = WF.FormBorderStyle.Sizable   # 제목 줄 없는 크기 조절 창(가장자리를 끌어 크기 조절)
+                f.MinimumSize = Size(px(300), px(220))
+            else:
+                f.FormBorderStyle = getattr(WF.FormBorderStyle, 'None')
+            f.Bounds = bounds
+            wv = self.wv = WebView2()
+            wv.DefaultBackgroundColor = Color.FromArgb(13, 16, 20) if map_view else col('bg' if bar else 'bar')
+            wv.Dock = WF.DockStyle.Fill
+            f.Controls.Add(wv)
+            if bar:
+                self._make_bar(title)
+            f.FormClosing += self._closing
+            f.ResizeEnd += lambda _s, _e: (self.remember(), save_cfg(cfg))
+            f.Shown += lambda _s, _e: (dwm(f, 20, 1), dwm(f, 34, C['line'][0] | (C['line'][1] << 8) | (C['line'][2] << 16)), dwm(f, 33, 2), self.apply_style())
+            wv.CoreWebView2InitializationCompleted += self._ready
+            if st['env'] is not None:
+                wv.EnsureCoreWebView2Async(st['env'])
+            W[key] = self
+
+        # ── 위 막대 ──
+        def _make_bar(self, title):
+            f = self.form
+            bar = self.bar = WF.Panel()
+            bar.Dock = WF.DockStyle.Top
+            bar.Height = px(32)
+            bar.BackColor = col('bar')
+            mark = WF.Label()
+            mark.Text, mark.Font, mark.ForeColor, mark.BackColor = '✦', sym_font, col('gold'), col('bar')
+            mark.Dock = WF.DockStyle.Left
+            mark.Width = px(30)
+            mark.TextAlign = ContentAlignment.MiddleCenter
+            lab = self.title = WF.Label()
+            lab.Text, lab.Font, lab.ForeColor, lab.BackColor = title, ui_bold, col('tx2'), col('bar')
+            lab.Dock = WF.DockStyle.Fill
+            lab.TextAlign = ContentAlignment.MiddleLeft
+            lab.AutoEllipsis = True
+            bar.Controls.Add(lab)   # Fill 은 먼저 넣어 마지막에 자리를 잡게
+            bar.Controls.Add(mark)
+
+            def drag(_s, e):
+                if e.Button == WF.MouseButtons.Left:
+                    if e.Clicks == 2:
+                        return self.toggle_max()
+                    user32.ReleaseCapture()
+                    user32.SendMessageW(hwnd_of(f), WM_NCLBUTTONDOWN, HTCAPTION, 0)
+            for c in (bar, lab, mark):
+                c.MouseDown += drag
+            # 투명도 막대 (_ ㅁ X 왼쪽 · 사용자 지시)
+            sl = self.slider = WF.Panel()
+            sl.Dock = WF.DockStyle.Right
+            sl.Width = px(132)
+            sl.BackColor = col('bar')
+            sl.Cursor = WF.Cursors.Hand
+            double_buffer(sl)
+            tip.SetToolTip(sl, '창 투명도 — 끌거나 휠로 조절 (오른쪽 끝 = 불투명)')
+            sl.Paint += self._paint_slider
+            sl.MouseDown += self._slide
+            sl.MouseMove += lambda _s, e: self._slide(_s, e) if e.Button == WF.MouseButtons.Left else None
+            sl.MouseUp += lambda _s, _e: self.save_alpha()
+            sl.MouseWheel += lambda _s, e: (self.set_alpha(self.alpha + (0.05 if e.Delta > 0 else -0.05)), self.save_alpha())
+            sl.MouseEnter += lambda _s, _e: sl.Focus()
+            bar.Controls.Add(sl)
+            self.b_min = self._btn('', '숨기기 (툴바에서 다시 열기)', self.hide)
+            self.b_max = self._btn('', '최대화', self.toggle_max)
+            self._btn('', '닫기', self.close, danger=True)
+            f.Controls.Add(bar)   # 막대가 먼저 자리를 잡고(위) 나머지를 페이지가 채움
+
+        def _btn(self, glyph, tiptext, fn, danger=False):
+            b = WF.Label()
+            b.Text, b.Font, b.ForeColor, b.BackColor = glyph, ico_font, col('tx2'), col('bar')
+            b.TextAlign = ContentAlignment.MiddleCenter
+            b.Width = px(42)
+            b.Dock = WF.DockStyle.Right
+            hov = col('danger') if danger else col('hov')
+
+            def enter(_s, _e):
+                b.BackColor, b.ForeColor = hov, col('tx')
+
+            def leave(_s, _e):
+                b.BackColor, b.ForeColor = col('bar'), col('tx2')
+            b.MouseEnter += enter
+            b.MouseLeave += leave
+            # 누르는 순간 동작 (12-13): 비활성 창을 누르면 활성화되며 웹 화면이 포커스를 가져가 「손 뗌」이 사라져 Click 이 안 됐음(두 번 눌러야 했음)
+            b.MouseDown += lambda _s, e: fn() if e.Button == WF.MouseButtons.Left else None
+            tip.SetToolTip(b, tiptext)
+            self.bar.Controls.Add(b)   # 나중에 넣은 것이 더 오른쪽
+            return b
+
+        def _track(self):
+            w, h = self.slider.Width, self.slider.Height
+            return px(44), w - px(14), h / 2.0
+
+        def _paint_slider(self, _s, e):
+            g = e.Graphics
+            g.SmoothingMode = D2.SmoothingMode.AntiAlias
+            x0, x1, y = self._track()
+            xv = x0 + (x1 - x0) * (self.alpha - 0.2) / 0.8
+            g.DrawString(f'{int(round(self.alpha * 100))}%', small_font, SolidBrush(col('tx2')), PointF(float(px(4)), float(y - px(8))))
+            pen = Pen(col('line'), float(px(4)))
+            pen.StartCap = pen.EndCap = D2.LineCap.Round
+            g.DrawLine(pen, float(x0), float(y), float(x1), float(y))
+            br = D2.LinearGradientBrush(PointF(float(x0), float(y)), PointF(float(max(xv, x0 + 1)), float(y)), Color.FromArgb(185, 138, 58), Color.FromArgb(243, 220, 160))
+            pg = Pen(br, float(px(4)))
+            pg.StartCap = pg.EndCap = D2.LineCap.Round
+            g.DrawLine(pg, float(x0), float(y), float(xv), float(y))
+            r = float(px(6))
+            g.FillEllipse(SolidBrush(Color.FromArgb(243, 220, 160)), float(xv - r), float(y - r), r * 2, r * 2)
+            g.DrawEllipse(Pen(Color.FromArgb(27, 20, 6), float(px(1.5))), float(xv - r), float(y - r), r * 2, r * 2)
+
+        def _slide(self, _s, e):
+            x0, x1, _y = self._track()
+            self.set_alpha(0.2 + 0.8 * min(1.0, max(0.0, (e.X - x0) / float(max(1, x1 - x0)))))
+
+        def set_alpha(self, a):
+            self.alpha = round(min(1.0, max(0.2, float(a))), 2)
+            self.apply_style()
+            if getattr(self, 'slider', None) is not None:
+                self.slider.Invalidate()
+
+        def save_alpha(self):
+            cfg['alpha'][self.key] = self.alpha   # 창마다 기억 (페이지 주소 · /map · /map:view · start …)
+            save_cfg(cfg)
+
+        def apply_style(self):
+            f = self.form
+            if f.IsHandleCreated and self.key == 'bar':   # 툴바: 눌러도 활성화되지 않음 → 첫 클릭이 바로 단추에 · 게임에서 포커스를 뺏지 않음
+                hw = hwnd_of(f)
+                user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_LAYERED)
+                user32.SetLayeredWindowAttributes(hw, 0, int(round(self.alpha * 255)), LWA_ALPHA)   # 툴바 아래 투명도 막대(12-13)
+                return
+            if not f.IsHandleCreated or not getattr(self, 'bar', None):
+                return
+            hw = hwnd_of(f)
+            ct = st['click'] and self.key not in NO_CT
+            ex = user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_LAYERED
+            ex = (ex | WS_EX_TRANSPARENT) if ct else (ex & ~WS_EX_TRANSPARENT)
+            user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, ex)
+            user32.SetLayeredWindowAttributes(hw, 0, int(round(self.alpha * 255)), LWA_ALPHA)
+
+        # ── 보이기 · 숨기기 · 닫기 ──
+        def show(self, activate=True):
+            if self.iconized:
+                self.drop_icon()
+            f = self.form
+            if not f.Visible:
+                f.Show()
+            if f.WindowState == WF.FormWindowState.Minimized:
+                f.WindowState = WF.FormWindowState.Normal
+            user32.SetWindowPos(hwnd_of(f), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | (0 if activate else SWP_NOACTIVATE))
+            if activate:
+                f.Activate()
+            self.apply_style()
+            push_state()
+
+        def hide(self):   # _ = 숨기기(툴바에서 다시 열면 보임) · 모험맵 항목 창 · 지도 창은 따로 숨김
+            self.form.Hide()
+            push_state()
+
+        def toggle_max(self):
+            f = self.form
+            f.WindowState = WF.FormWindowState.Normal if f.WindowState == WF.FormWindowState.Maximized else WF.FormWindowState.Maximized
+            if getattr(self, 'b_max', None) is not None:
+                self.b_max.Text = '' if f.WindowState == WF.FormWindowState.Maximized else ''
+
+        def remember(self):
+            f = self.form
+            if f.IsHandleCreated and f.WindowState == WF.FormWindowState.Normal and f.Width > 0:
+                b = f.Bounds
+                cfg['wins'][self.key] = [b.X, b.Y, b.Width, b.Height]
+
+        # ── 모험맵 두 창을 따로 닫기 (12-13 사용자 지시) ──
+        # 항목 창(필터) · 지도 창은 한 페이지라 한쪽만 정말 닫으면 다른 쪽이 멈춤 → X 를 누른 창은 작은 아이콘(툴바 Sparkle 같은 네모)으로 접고,
+        # 아이콘을 누르면 그 창을 다시 엶 · 다른 쪽도 이미 아이콘이면 그때 모험맵 전체를 닫음 · 툴바의 「모험맵」을 누르면 둘 다 다시 엶
+        def to_icon(self):
+            self.remember()
+            save_cfg(cfg)
+            f = self.form
+            r = f.Bounds
+            self.form.Hide()
+            if self.icon is None:
+                m = self.icon = WF.Form()
+                m.FormBorderStyle = getattr(WF.FormBorderStyle, 'None')
+                m.ShowInTaskbar = False
+                m.TopMost = True
+                m.StartPosition = WF.FormStartPosition.Manual
+                m.BackColor = col('bar')
+                lab = WF.Label()
+                lab.Dock = WF.DockStyle.Fill
+                lab.Text = '' if not self.map_view else ''   # 필터 · 지도 핀
+                lab.Font = Font('Segoe MDL2 Assets', 15.0)
+                lab.ForeColor = col('gold')
+                lab.BackColor = col('bar')
+                lab.TextAlign = ContentAlignment.MiddleCenter
+                lab.Cursor = WF.Cursors.Hand
+                tip.SetToolTip(lab, ('모험맵 필터 · 파밍 루트 창 열기' if not self.map_view else '모험맵 지도 창 열기') + ' (끌어서 옮기기)')
+                m.Controls.Add(lab)
+                drag0 = {'p': None, 'moved': False}
+
+                def down(_s, e):
+                    if e.Button == WF.MouseButtons.Left:
+                        drag0['p'], drag0['moved'] = (e.X, e.Y), False
+
+                def move(_s, e):
+                    p = drag0['p']
+                    if p and e.Button == WF.MouseButtons.Left and abs(e.X - p[0]) + abs(e.Y - p[1]) > 4:
+                        drag0['p'], drag0['moved'] = None, True
+                        user32.ReleaseCapture()
+                        user32.SendMessageW(hwnd_of(m), WM_NCLBUTTONDOWN, HTCAPTION, 0)
+
+                def up(_s, e):
+                    if e.Button == WF.MouseButtons.Left and not drag0['moved']:
+                        self.show(True)
+                    drag0['p'] = None
+                lab.MouseDown += down
+                lab.MouseMove += move
+                lab.MouseUp += up
+                lab.MouseEnter += lambda _s, _e: setattr(lab, 'BackColor', col('hov'))
+                lab.MouseLeave += lambda _s, _e: setattr(lab, 'BackColor', col('bar'))
+
+                def shown(_s, _e):
+                    dwm(m, 20, 1)
+                    dwm(m, 33, 2)
+                    dwm(m, 34, C['gold'][0] | (C['gold'][1] << 8) | (C['gold'][2] << 16))
+                    hw = hwnd_of(m)
+                    user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_NOACTIVATE)   # 눌러도 게임 포커스를 안 뺏음
+                m.Shown += shown
+                m.MinimumSize = Size(px(46), px(46))
+                m.Bounds = Rectangle(r.X + px(6), r.Y + px(6), px(46), px(46))   # 닫은 창의 왼쪽 위 자리
+            self.iconized = True
+            self.icon.Show()
+            b0 = self.icon.Bounds
+            self.icon.SetBounds(b0.X, b0.Y, px(46), px(46))   # 창을 만든 뒤 Windows 최소 폭(약 200px)이 걸려서 다시 정사각으로
+            user32.SetWindowPos(hwnd_of(self.icon), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
+            push_state()
+
+        def drop_icon(self):
+            self.iconized = False
+            if self.icon is not None:
+                try:
+                    self.icon.Close()
+                    self.icon.Dispose()
+                except Exception:
+                    pass
+                self.icon = None
+
+        def close(self):
+            if self.closing:
+                return
+            p = self.pair
+            if p is not None and not p.closing and not p.iconized and not st['quitting']:
+                return self.to_icon()   # 모험맵: 한쪽만 닫으면 아이콘으로 (위 설명)
+            self.drop_icon()
+            self.closing = True
+            self.remember()
+            save_cfg(cfg)
+            W.pop(self.key, None)
+            try:
+                self.form.Close()
+            except Exception:
+                pass
+            try:
+                self.wv.Dispose()
+            except Exception:
+                pass
+            if self.pair is not None and not self.pair.closing:   # 모험맵은 항목 창 · 지도 창을 같이 닫음
+                self.pair.close()
+            if self.key == 'start' and not st['started']:
+                return quit_app()
+            push_state()
+
+        def _closing(self, _s, e):
+            if st['quitting']:
+                return
+            if not self.closing:   # Alt + F4 등
+                e.Cancel = True
+                if self.key == 'bar':
+                    return
+                invoke(self.close)
+
+        # ── 페이지 ──
+        def _ready(self, s, a):
+            if not a.IsSuccess:
+                return runtime_missing(a.InitializationException) if not st['env_ok'] else log('창 WebView2 실패', self.key, a.InitializationException)
+            st['env_ok'] = True
+            core = self.wv.CoreWebView2
+            s_ = core.Settings
+            s_.AreDevToolsEnabled = DEBUG
+            s_.IsStatusBarEnabled = False
+            s_.IsZoomControlEnabled = self.page
+            s_.AreBrowserAcceleratorKeysEnabled = DEBUG or self.page   # 지도 창 · 툴바를 F5 로 새로 고치면 화면이 사라짐
+            s_.AreDefaultContextMenusEnabled = DEBUG or self.page
+            s_.UserAgent = s_.UserAgent + f' PromiliaOverlay/{VER}'
+            core.WebMessageReceived += lambda _s, m: on_msg(self, m)
+            core.NewWindowRequested += lambda _s, x: on_new_window(self, x)
+            core.NavigationStarting += on_nav
+            core.PermissionRequested += on_perm
+            if self.page and self.key != '/map':
+                def title(_s, _e):   # 페이지 제목 「캐릭터 가이드 · 프로밀리아 가이드」 → 「캐릭터 가이드」 (사이트 이름뿐이면 툴바 메뉴 이름 그대로)
+                    t = str(core.DocumentTitle or '')
+                    for sep in (' · ', ' — ', ' | ', ' - '):
+                        t = t.split(sep)[0]
+                    t = t.strip()
+                    if t and t != '프로밀리아 가이드' and getattr(self, 'title', None) is not None:
+                        self.title.Text = t
+                core.DocumentTitleChanged += title
+            if self.map_view:
+                def gone(_s, _e):   # 페이지가 지도 창을 닫음 → 모험맵 둘 다 닫기
+                    invoke(self.close)
+                core.WindowCloseRequested += gone
+                if self.pending:
+                    fn, self.pending = self.pending, None
+                    fn()
+                return
+            url = self.url
+
+            def go(t=None):
+                try:
+                    if t is not None and t.IsFaulted:
+                        log('문서 스크립트 등록 실패', self.key, t.Exception)
+                except Exception:
+                    pass
+                invoke(lambda: self.wv.CoreWebView2 is not None and self.wv.CoreWebView2.Navigate(url))
+            core.AddScriptToExecuteOnDocumentCreatedAsync(EMBED_JS).ContinueWith(Action[Task[String]](go))   # 탑바 없이(깜빡임 없게 문서 만들 때)
+
+        def post(self, obj):
+            try:
+                if self.wv.CoreWebView2 is not None and not self.closing:
+                    self.wv.CoreWebView2.PostWebMessageAsJson(json.dumps(obj, ensure_ascii=False))
+            except Exception:
+                pass
+    st['env_ok'] = False
+
+    # ── 기본 자리 ──
+    def cascade(w, h):
+        wa = wa_()
+        n = st['n_pages'] % 6
+        st['n_pages'] += 1
+        w, h = min(px(w), wa.Width - px(120)), min(px(h), wa.Height - px(80))
+        x = wa.Left + int(wa.Width * 0.3) + px(28) * n
+        y = wa.Top + px(48) + px(28) * n
+        return Rectangle(min(x, wa.Right - w - px(12)), min(y, wa.Bottom - h - px(12)), w, h)
+
+    def center(w, h):
+        wa = wa_()
+        w, h = min(px(w), wa.Width - px(40)), min(px(h), wa.Height - px(40))
+        return Rectangle(wa.Left + (wa.Width - w) // 2, wa.Top + (wa.Height - h) // 2, w, h)
+
+    def saved(key, default):
+        v = cfg['wins'].get(key)
+        if isinstance(v, list) and len(v) == 4:
+            r = Rectangle(*[int(x) for x in v])
+            if on_screen(r):
+                return r
+        return default
+
+    def map_rects():
+        wa = wa_()
+        vw, vh = min(px(600), wa.Width // 2), min(px(680), wa.Height - px(120))
+        view = Rectangle(wa.Right - vw - px(24), wa.Top + px(48), vw, vh)
+        pw, ph = min(px(420), wa.Width // 3), min(px(820), wa.Height - px(80))
+        panel = Rectangle(view.X - pw - px(12), wa.Top + px(48), pw, ph)   # 게임 미니맵(왼쪽 위)을 가리지 않게 오른쪽에
+        return saved('/map', panel), saved('/map:view', view)
+
+    def bar_rect():
+        wa = wa_()
+        v = cfg.get('bar_pos')
+        x, y = (int(v[0]), int(v[1])) if isinstance(v, list) and len(v) == 2 else (wa.Left + px(10), wa.Top + int(wa.Height * 0.42))
+        r = Rectangle(x, y, px(52), px(52))
+        return r if on_screen(Rectangle(x - 40, y, 140, 60)) else Rectangle(wa.Left + px(10), wa.Top + int(wa.Height * 0.42), px(52), px(52))
+
+    # ── 창 열기 ──
+    def open_page(key, href, label):
+        if key in ('/map', '/map/'):
+            return open_map()
+        w = W.get(key)
+        if w is not None:
+            return w.show(True)
+        if not str(href).startswith('/'):
+            return
+        w = OvWin(key, label or '프로밀리아 가이드', SITE + href, saved(key, cascade(880, 900)), page=True)
+        w.show(True)
+
+    def open_map():
+        p, v = W.get('/map'), W.get('/map:view')
+        if p is not None:
+            p.show(True)
+            if v is not None:
+                v.show(False)
+            return
+        pr, vr = map_rects()
+        v = OvWin('/map:view', '모험맵 · 지도', None, vr, alpha=0.9, map_view=True)
+        p = OvWin('/map', '모험맵', SITE + '/map?ov=1', pr, page=True)
+        p.title.Text = '모험맵'
+        p.pair, v.pair = v, p
+        p.show(True)   # 지도 창은 페이지가 팝업을 열면 보임
+
+    def open_single(key, title, q, w, h):
+        x = W.get(key)
+        if x is not None:
+            return x.show(True)
+        x = OvWin(key, title, SITE + '/ov?' + q, saved(key, center(w, h)), alpha=1.0)
+        x.show(True)
+        return x
+
+    # ── 툴바 ──
+    def make_bar():
+        b = OvWin('bar', '', SITE + '/ov?v=bar', bar_rect(), bar=False)
+        return b
+
+    def bar_size(w, h):
+        b = W.get('bar')
+        if b is None:
+            return
+        f = b.form
+        wa = wa_()
+        w, h = max(px(40), min(int(w), wa.Width // 2)), max(px(40), min(int(h), wa.Height - px(16)))
+        x, y = f.Left, f.Top
+        if y + h > wa.Bottom - px(8):   # 펼쳐서 화면 아래로 넘치면 위로
+            y = max(wa.Top + px(8), wa.Bottom - px(8) - h)
+        f.SetBounds(x, y, w, h)
+
+    def start_app():
+        if st['started']:
+            return
+        st['started'] = True
+        s = W.get('start')
+        if s is not None:
+            s.close()
+        b = W.get('bar')
+        if b is not None:
+            b.show(False)
+            b.post({'t': 'expand'})
+        push_state()
+
+    # ── 모든 창 숨기기 · 보이기 · 클릭 통과 ──
+    def content_wins():
+        return [w for k, w in W.items() if k != 'bar']
+
+    def toggle_all():   # 모험맵 한쪽 아이콘도 같이 숨기고 · 다시 보일 때는 아이콘 그대로
+        vis = [w for w in content_wins() if w.form.Visible or (w.iconized and w.icon is not None and w.icon.Visible)]
+        if vis:
+            st['hidden_keys'] = [w.key for w in vis]
+            for w in vis:
+                (w.icon if w.iconized else w.form).Hide()
+            st['all_hidden'] = True
+        else:
+            for k in (st['hidden_keys'] or [w.key for w in content_wins()]):
+                w = W.get(k)
+                if w is None:
+                    continue
+                if w.iconized and w.icon is not None:
+                    w.icon.Show()
+                    user32.SetWindowPos(hwnd_of(w.icon), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
+                elif not w.map_view or w.pair is not None:
+                    w.show(False)
+            st['all_hidden'] = False
+            st['hidden_keys'] = []
+        push_state()
+
+    def set_click(on):
+        st['click'] = cfg['click_through'] = bool(on)
+        save_cfg(cfg)
+        for w in list(W.values()):
+            w.apply_style()
+        push_state()
+
+    def reset_all():
+        cfg['wins'], cfg['bar_pos'] = {}, None
+        save_cfg(cfg)
+        st['n_pages'] = 0
+        b = W.get('bar')
+        if b is not None:
+            r = bar_rect()
+            b.form.Location = Point(r.X, r.Y)
+        pr, vr = map_rects()
+        for k, w in list(W.items()):
+            if k == 'bar':
+                continue
+            w.form.WindowState = WF.FormWindowState.Normal
+            w.form.Bounds = pr if k == '/map' else vr if k == '/map:view' else center(440, 760 if k == 'start' else 640) if k in ('start', 'acct', 'set') else cascade(880, 900)
+
+    # ── 상태 → 모든 창 ──
+    def state():
+        wins = {}
+        for k, w in W.items():
+            if k in ('bar', 'start', 'acct', 'set', '/map:view'):
+                continue
+            vis = w.form.Visible or (k == '/map' and w.pair is not None and w.pair.form.Visible)   # 모험맵은 두 창 중 하나라도 보이면 '보임'
+            wins[k] = 'vis' if vis else 'hid'
+        return dict(t='state', ver=VER, wins=wins, click=st['click'], allHidden=st['all_hidden'],
+                    hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or ''}, hkOk=dict(st['hk_ok']),
+                    eng=eng.state, engKind=eng.kind, admin=is_admin(), diag=cfg.get('diag') or '', barAlpha=(W['bar'].alpha if 'bar' in W else 1.0),
+                    rm=(st['ctl'] if eng_live() and st['ctl'] else None))   # rm = 외부 기기 연결 상태(이 오버레이가 켠 엔진이 돌 때만)
+
+    def push_state():
+        if st['quitting']:
+            return
+        s = state()
+        for w in list(W.values()):
+            if not w.map_view:
+                w.post(s)
+        refresh_menu()
+
+    eng = Engine(lambda: invoke(push_state))
+
+    # ── 엔진 제어(외부 기기 연결 · 로그 동의) · 로그 생성 (12-13 사용자 지시) ──
+    ENG_CFG = {'mem': 'promilia-tracker.json', 'img': 'promilia-tracker2.json'}   # 엔진(트래커)의 설정 파일 이름
+    st['ctl'] = {}   # 엔진이 알려 준 상태(ctl-state.json)
+
+    def eng_dir(kind):
+        return os.path.join(DATA, 'engine-' + kind)
+
+    def eng_live():   # 이 오버레이가 켠 엔진이 돌고 있으면 그 종류
+        return eng.kind if eng.kind in ('mem', 'img') and eng.state in ('starting', 'ready') else ''
+
+    def ctl(op, **kw):
+        k = eng_live()
+        if not k:
+            return None
+        cid = time.time_ns()
+        try:
+            os.makedirs(eng_dir(k), exist_ok=True)
+            p = os.path.join(eng_dir(k), 'ctl-in.json')
+            with open(p + '.tmp', 'w', encoding='utf-8') as f:
+                json.dump(dict(kw, id=cid, op=op), f, ensure_ascii=False)
+            os.replace(p + '.tmp', p)
+        except OSError as e:
+            log('엔진 제어 실패', op, e)
+            return None
+        return cid
+
+    def ctl_poll():
+        last = None
+        while not st['quitting']:
+            k, s = eng_live(), {}
+            if k:
+                try:
+                    with open(os.path.join(eng_dir(k), 'ctl-state.json'), encoding='utf-8') as f:
+                        s = json.load(f)
+                except (OSError, ValueError):
+                    s = {}
+            if s != last:
+                last = st['ctl'] = s
+                invoke(push_state)
+            time.sleep(0.5)
+
+    def diag_mod():
+        if not FROZEN:
+            p = os.path.join(ROOT, 'promilia-tracker-common')
+            if p not in sys.path:
+                sys.path.insert(0, p)
+        import diag
+        return diag
+
+    def set_consent(yes):
+        """기존 트래커와 같은 로그 수집 동의 — 두 엔진 설정에 같이 적음(도는 엔진은 제어로 · 안 도는 엔진은 설정 파일에)"""
+        dg = diag_mod()
+        cfg['diag'] = 'yes' if yes else 'no'
+        save_cfg(cfg)
+        live = eng_live()
+        for k, name in ENG_CFG.items():
+            if k == live:
+                ctl('diag', yes=bool(yes))
+                continue
+            p = os.path.join(eng_dir(k), name)
+            try:
+                os.makedirs(eng_dir(k), exist_ok=True)
+                c = {}
+                if os.path.exists(p):
+                    with open(p, encoding='utf-8') as f:
+                        c = json.load(f)
+                c['diag'], c['diag_ver'] = cfg['diag'], dg.CONSENT_VER_KIND.get('mem' if k == 'mem' else 'ocr', 1)
+                with open(p, 'w', encoding='utf-8') as f:
+                    json.dump(c, f, ensure_ascii=False, indent=1)
+            except (OSError, ValueError) as e:
+                log('로그 동의 저장 실패', k, e)
+        push_state()
+
+    def make_diag_zip():
+        """기존 「진단 파일 만들기」와 같은 방식: 동의했을 때만 · 바탕화면에 ZIP(요약 + 로그 · 사용자 이름 · PC 이름은 가림) → 탐색기에서 보여 줌
+        담는 것: 요약.json(프로그램 · 엔진 상태 · Windows · 모니터) · 두 엔진의 진단 로그와 엔진 기록 · 이미지 엔진의 미니맵 조각(최근 3장) · overlay.log"""
+        if cfg.get('diag') != 'yes':
+            return None
+        dg = diag_mod()
+        if eng_live():   # 도는 엔진의 지금 상태 · 미니맵 조각을 받아 둠
+            cid = ctl('dump')
+            for _ in range(20):
+                if st['ctl'].get('done') == cid:
+                    break
+                time.sleep(0.15)
+        desk = os.path.join(os.path.expanduser('~'), 'Desktop')
+        path = os.path.join(desk if os.path.isdir(desk) else DATA, time.strftime('PromiliaOverlay-진단-%y%m%d-%H%M%S.zip'))
+        summary = dict(overlay=VER, made=time.strftime('%Y-%m-%d %H:%M:%S'), site=SITE, engine=eng.kind, engine_state=eng.state, admin=is_admin(),
+                       remote={k: st['ctl'].get(k) for k in ('remote', 'rstate', 'viewers')}, **dg.env())
+        import zipfile
+        with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.writestr('요약.json', dg._mask(json.dumps(summary, ensure_ascii=False, indent=1, default=str)))
+            for k in ('mem', 'img'):
+                d = eng_dir(k)
+                name = dg.LOG_NAME['mem' if k == 'mem' else 'ocr']
+                for n in (name + '.1', name, 'engine.log'):
+                    p = os.path.join(d, n)
+                    if os.path.exists(p):
+                        with open(p, encoding='utf-8', errors='replace') as f:
+                            z.writestr(f'engine-{k}/{n}', dg._mask(f.read()))
+                dd = os.path.join(d, 'dump')
+                if k == eng_live() and os.path.isdir(dd):
+                    for n in os.listdir(dd):
+                        z.write(os.path.join(dd, n), f'engine-{k}/{n}')
+            for n in ('overlay.log.old', 'overlay.log'):
+                p = os.path.join(DATA, n)
+                if os.path.exists(p):
+                    with open(p, encoding='utf-8', errors='replace') as f:
+                        z.writestr(n, dg._mask(f.read()))
+        log('진단 파일', os.path.basename(path))
+        return path
+
+    def diag_zip_job(win):
+        try:
+            p = make_diag_zip()
+            res = {'t': 'diagzip', 'ok': bool(p), 'file': os.path.basename(p) if p else '', 'err': '' if p else 'consent'}
+            if p:
+                subprocess.Popen(['explorer', '/select,', p])
+        except Exception as e:
+            log('진단 파일 실패', traceback.format_exc())
+            res = {'t': 'diagzip', 'ok': False, 'err': type(e).__name__}
+        invoke(lambda: win.post(res))
+
+    # ── 페이지 → 프로그램 ──
+    def on_msg(win, m):
+        try:
+            d = json.loads(str(m.WebMessageAsJson))
+        except Exception:
+            return
+        t = d.get('t')
+        if t == 'hello':
+            push_state()
+        elif t == 'size' and win.key == 'bar':
+            bar_size(d.get('w') or 0, d.get('h') or 0)
+        elif t == 'drag':
+            user32.ReleaseCapture()
+            user32.SendMessageW(hwnd_of(win.form), WM_NCLBUTTONDOWN, HTCAPTION, 0)
+            if win.key == 'bar':
+                cfg['bar_pos'] = [win.form.Left, win.form.Top]
+                save_cfg(cfg)
+        elif t == 'open':
+            open_page(str(d.get('key') or d.get('href') or ''), str(d.get('href') or ''), str(d.get('label') or ''))
+        elif t == 'ext':
+            u = str(d.get('url') or '')
+            if u.startswith(('http://', 'https://')):
+                webbrowser.open(u)
+        elif t == 'acct':
+            open_single('acct', '계정', 'v=start&acct=1', 440, 640)
+        elif t == 'set':
+            open_single('set', '오버레이 설정', 'v=set', 460, 680)
+        elif t == 'quit':
+            quit_app()
+        elif t == 'hideall':
+            toggle_all()
+        elif t == 'click':
+            set_click(d.get('v'))
+        elif t == 'start':
+            start_app()
+        elif t == 'close':
+            win.close()
+        elif t == 'remote':   # 외부 기기 연결 (트래커 화면) — 엔진에 전달
+            ctl('remote_new') if d.get('new') else ctl('remote', on=bool(d.get('on')))
+        elif t == 'diag':     # 로그 수집 동의 · 로그 생성
+            if d.get('a') == 'consent':
+                set_consent(bool(d.get('v')))
+            elif d.get('a') == 'zip':
+                threading.Thread(target=diag_zip_job, args=(win,), daemon=True).start()
+        elif t == 'alpha' and win.key == 'bar':   # 툴바 투명도
+            win.set_alpha(d.get('v') or 1.0)
+            cfg['alpha']['bar'] = win.alpha
+            save_cfg(cfg)
+        elif t == 'title' and getattr(win, 'title', None) is not None:   # 시작 창이 트래커 창이 되면 제목도 「모험맵 트래커」
+            win.title.Text = str(d.get('v') or '')[:40]
+        elif t == 'reset':
+            reset_all()
+        elif t == 'engine':
+            k = d.get('kind')
+            if k in ('mem', 'img') and eng.kind == k and eng.state in ('starting', 'ready', 'external'):
+                return push_state()   # 이미 켜져 있음 (모험맵을 다시 열 때 등)
+            threading.Thread(target=(lambda: eng.start(k)) if k in ('mem', 'img') else eng.stop, daemon=True).start()
+        elif t == 'ov' and d.get('a') == 'panel':   # 항목 상세를 열면 그 항목 창을 앞으로(게임에서 포커스를 뺏지 않음)
+            win.show(False)
+        elif t == 'hk' and d.get('k') in ('toggle', 'click'):
+            v = str(d.get('v') or '')
+            cfg['hk_' + d['k']] = v if (not v or parse_hotkey(v)) else cfg.get('hk_' + d['k'])
+            save_cfg(cfg)
+            rehotkey()
+        elif t == 'hkcap':
+            st['hk_pause'] = bool(d.get('on'))
+            rehotkey()
+
+    def on_nav(_s, a):
+        u = str(a.Uri)
+        if u.startswith(('about:', 'data:')) or host_of(u) in IN_HOSTS or host_of(u) in LOGIN_HOSTS:
+            return
+        a.Cancel = True   # 그 밖의 주소는 평소 브라우저로
+        webbrowser.open(u)
+
+    def on_new_window(win, a):
+        name = ''
+        try:
+            name = str(a.Name or '')
+        except Exception:
+            pass
+        if name == 'pgOvMap' and win.key == '/map' and win.pair is not None:   # 모험맵 지도 칸 → 지도 창
+            v = win.pair
+            if v.wv.CoreWebView2 is not None:
+                a.NewWindow = v.wv.CoreWebView2
+                a.Handled = True
+                v.show(False)
+            else:
+                dfr = a.GetDeferral()
+
+                def attach():
+                    try:
+                        a.NewWindow = v.wv.CoreWebView2
+                        a.Handled = True
+                    finally:
+                        dfr.Complete()
+                    v.show(False)
+                v.pending = attach
+            return
+        a.Handled = True   # 다른 새 창(target=_blank · 트래커 받기 등)은 평소 브라우저로
+        u = str(a.Uri)
+        if u.startswith(('http://', 'https://')):
+            webbrowser.open(u)
+
+    def on_perm(_s, a):
+        log('권한 요청', str(a.PermissionKind), host_of(str(a.Uri)))
+        if host_of(str(a.Uri)) not in IN_HOSTS:
+            a.State = CoreWebView2PermissionState.Deny
+
+    def runtime_missing(err):
+        log('WebView2 시작 실패', err)
+        r = WF.MessageBox.Show('이 PC에 Microsoft Edge WebView2 런타임이 없거나 시작하지 못했습니다.\n\n「확인」을 누르면 다운로드 페이지를 엽니다. 설치한 뒤 다시 실행해 주십시오.',
+                               NAME, WF.MessageBoxButtons.OKCancel, WF.MessageBoxIcon.Warning)
+        if r == WF.DialogResult.OK:
+            webbrowser.open('https://developer.microsoft.com/microsoft-edge/webview2/')
+        quit_app()
+
+    # ── 알림 영역 아이콘 ──
+    ni = WF.NotifyIcon()
+    if app_icon:
+        ni.Icon = app_icon
+    ni.Text = NAME
+    menu = WF.ContextMenuStrip()
+    menu.Font = ui_font
+
+    def mi(text, fn=None):
+        it = WF.ToolStripMenuItem(text)
+        if fn:
+            it.Click += lambda _s, _e: fn()
+        return it
+
+    def show_bar():
+        if not st['started']:
+            s = W.get('start')
+            return s.show(True) if s is not None else None
+        b = W.get('bar')
+        if b is not None:
+            b.show(False)
+    m_bar = mi('툴바 보기', show_bar)
+    m_all = mi('', toggle_all)
+    m_click = mi('', lambda: set_click(not st['click']))
+    m_reset = mi('창 위치 · 크기 처음대로', reset_all)
+    m_quit = mi('끄기', lambda: quit_app())
+    for it in (m_bar, m_all, m_click, m_reset, WF.ToolStripSeparator(), m_quit):
+        menu.Items.Add(it)
+    ni.ContextMenuStrip = menu
+    ni.MouseClick += lambda _s, e: show_bar() if e.Button == WF.MouseButtons.Left else None
+
+    def hk_txt(k):
+        v = cfg.get('hk_' + k) or ''
+        return f'\t{v.replace("+", " + ")}' if v and st['hk_ok'].get(k) else ''
+
+    def refresh_menu():
+        m_all.Text = ('오버레이 창 모두 보이기' if st['all_hidden'] else '오버레이 창 모두 숨기기') + hk_txt('toggle')
+        m_click.Text = '클릭 통과' + hk_txt('click')
+        m_click.Checked = st['click']
+
+    # ── 단축키 (게임이 앞에 있어도 · RegisterHotKey · 바꾸면 다시 등록) ──
+    HK_ACTS = [('toggle', toggle_all), ('click', lambda: set_click(not st['click']))]
+
+    def hotkey_loop():
+        st['hk_tid'] = kernel32.GetCurrentThreadId()
+        msg = wintypes.MSG()
+        user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
+
+        def register():
+            for i in range(len(HK_ACTS)):
+                user32.UnregisterHotKey(None, i + 1)
+            st['hk_ok'] = {}
+            if not st['hk_pause']:
+                for i, (k, _fn) in enumerate(HK_ACTS):
+                    hk = parse_hotkey(cfg.get('hk_' + k))
+                    if hk:
+                        ok = bool(user32.RegisterHotKey(None, i + 1, hk[0] | MOD_NOREPEAT, hk[1]))
+                        st['hk_ok'][k] = ok
+                        if not ok:
+                            log('단축키 등록 실패(다른 프로그램이 사용 중일 수 있음)', cfg.get('hk_' + k))
+            invoke(push_state)
+        register()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == WM_HOTKEY and 1 <= msg.wParam <= len(HK_ACTS):
+                invoke(HK_ACTS[msg.wParam - 1][1])
+            elif msg.message == WM_APP + 1:
+                register()
+        for i in range(len(HK_ACTS)):
+            user32.UnregisterHotKey(None, i + 1)
+
+    def rehotkey():
+        if st['hk_tid']:
+            user32.PostThreadMessageW(st['hk_tid'], WM_APP + 1, 0, 0)
+
+    # ── 끄기 ──
+    def quit_app():
+        if st['quitting']:
+            return
+        for w in list(W.values()):
+            w.remember()
+        b = W.get('bar')
+        if b is not None:
+            cfg['bar_pos'] = [b.form.Left, b.form.Top]
+        save_cfg(cfg)
+        st['quitting'] = True
+        if st['hk_tid']:
+            user32.PostThreadMessageW(st['hk_tid'], WM_QUIT, 0, 0)
+        try:
+            eng.stop()
+        except Exception:
+            pass
+        ni.Visible = False
+        ni.Dispose()
+        for w in list(W.values()):
+            try:
+                w.drop_icon()
+                w.wv.Dispose()
+            except Exception:
+                pass
+        WF.Application.Exit()
+
+    # ── 두 번째로 켜면 툴바(또는 시작 화면) ──
+    def show_event_loop():
+        ev = kernel32.CreateEventW(None, False, False, SHOW_EVENT)
+        while not st['quitting']:
+            if kernel32.WaitForSingleObject(ev, 500) == 0:
+                invoke(show_bar)
+
+    # 보이지 않는 주 창(메시지 처리 · BeginInvoke 용) — 화면 창은 모두 OvWin
+    host_form = WF.Form()
+    host_form.ShowInTaskbar = False
+    host_form.FormBorderStyle = WF.FormBorderStyle.FixedToolWindow
+    host_form.StartPosition = WF.FormStartPosition.Manual
+    host_form.Bounds = Rectangle(-32000, -32000, 10, 10)
+    host_form.Opacity = 0
+
+    def on_env(task):
+        if task.IsFaulted or task.Result is None:
+            return runtime_missing(task.Exception)
+        st['env'] = task.Result
+        for w in list(W.values()):
+            if w.wv.CoreWebView2 is None:
+                w.wv.EnsureCoreWebView2Async(st['env'])
+
+    def on_host_shown(_s, _e):
+        host_form.Hide()
+        threading.Thread(target=hotkey_loop, daemon=True).start()
+        threading.Thread(target=show_event_loop, daemon=True).start()
+        threading.Thread(target=ctl_poll, daemon=True).start()
+        make_bar()   # 툴바는 시작 뒤에 보임(미리 불러 둠)
+        s = OvWin('start', '모험맵 오버레이', SITE + '/ov?v=start', saved('start', center(440, 760)), alpha=1.0)
+        s.show(True)
+        opts = CoreWebView2EnvironmentOptions()
+        # 창을 숨기거나 가려도 지도 · 위치 따라가기 · 그리기가 느려지지 않게
+        opts.AdditionalBrowserArguments = '--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows' + (f' --remote-debugging-port={int(_arg("--debug-port") or 9333)}' if DEBUG else '')
+        t = CoreWebView2Environment.CreateAsync(None, os.path.join(DATA, 'WebView2'), opts)
+        t.ContinueWith(Action[Task[CoreWebView2Environment]](lambda task: invoke(lambda: on_env(task))))
+    host_form.Shown += on_host_shown
+
+    ni.Visible = True
+    refresh_menu()
+    log(f'시작 {VER}', '· DPI', S, '· 사이트', SITE, '· 관리자' if is_admin() else '')
+    WF.Application.Run(host_form)
+
+
+def main():
+    if '--engine' in sys.argv:
+        return run_engine()
+    if not single_instance():
+        return
+    try:
+        import clr  # noqa: F401  (pythonnet — .NET Framework)
+        from System.Threading import Thread, ThreadStart, ApartmentState
+        t = Thread(ThreadStart(_ui_guarded))   # WinForms · WebView2 는 STA 스레드에서
+        t.SetApartmentState(ApartmentState.STA)
+        t.Start()
+        t.Join()
+    except Exception:
+        log('시작 실패', traceback.format_exc())
+        ctypes.windll.user32.MessageBoxW(None, '오버레이를 시작하지 못했습니다.\n기록: ' + LOG_PATH, NAME, 0x10)
+
+
+def _ui_guarded():
+    try:
+        run_ui()
+    except Exception:
+        log('오류', traceback.format_exc())
+        ctypes.windll.user32.MessageBoxW(None, '오버레이에 오류가 발생했습니다.\n기록: ' + LOG_PATH, NAME, 0x10)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,8 @@
+# 빌드 결과 · 캐시 (exe 는 GitHub Releases 에만 올림)
+build/
+dist/
+__pycache__/
+*.spec
+# 로그 · 진단 파일 (사용자 PC 에만 · 공개하지 않음)
+*.log
+PromiliaOverlay-*.zip
