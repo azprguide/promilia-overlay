@@ -38,7 +38,7 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urlparse
 
-VER = '1.0.0'   # 12-13 사용자 지시: 배포하겠다고 할 때까지 1.0.0 그대로 고치며 빌드
+VER = '1.0.2'   # 12-14 1.0.2 빌드(사용자 지시 「1.0.2로 빌드」 · 익명 통계에 오버레이 표시 + 이미지 엔진 끌 때 통계 보내기) — 1.0.1 은 12-14 배포됨(GitHub latest). 「빌드 너무 자주 하지 않기」: 다음 빌드 · 번호는 사용자가 정할 때 (배포된 dist\v1.0.0 · v1.0.1 은 덮어쓰지 않음)
 NAME = '프로밀리아 모험맵 오버레이'
 
 
@@ -226,9 +226,19 @@ def run_engine():
                 if not h:
                     break
                 kernel32.CloseHandle(h)
+        # 12-14 사용자 지시: 이미지 엔진은 모아 둔 인식 통계를 15분마다 · 끌 때 보내는데, 여기서 os._exit 로 끝내면 「끌 때」(atexit)가 돌지 않아
+        #   15분 안에 끈 사용은 한 번도 안 보내졌음 → 끝내기 전에 한 번 보냄(최대 4초 기다림 · 실패해도 조용히 · 설정에서 껐으면 안 보냄)
+        try:
+            S = getattr(ENG.get('T'), 'Stats', None)
+            if S:
+                th = threading.Thread(target=S.send, args=(True,), daemon=True)
+                th.start(); th.join(4)
+        except Exception:
+            pass
         elog('끝 (오버레이 종료 또는 끄기)')
         os._exit(0)
 
+    ENG = {}   # 불러온 트래커 모듈 (watch 가 끝낼 때 씀)
     threading.Thread(target=watch, daemon=True).start()
     if not FROZEN:   # 개발: 트래커 소스 폴더에서 불러옴 (공용 파일은 promilia-tracker-common 이 기준)
         for d in ('promilia-tracker2' if kind == 'img' else 'promilia-tracker', 'promilia-tracker-common'):
@@ -238,6 +248,8 @@ def run_engine():
         import importlib
         T = importlib.import_module('tracker' if kind == 'mem' else 'tracker2')
         T.HERE = eng_dir
+        T.STATS_APP = 'overlay'   # 12-14: 익명 통계에 「오버레이로 켬」 표시 (사이트 설정 → 트래커 통계 「켠 방식별」)
+        ENG['T'] = T
         T.CFG_PATH = os.path.join(eng_dir, os.path.basename(T.CFG_PATH))
         if hasattr(T, 'SCENES_PATH'):   # 메모리 트래커의 장면 이름표 — exe 옆이 아니라 엔진 자료 폴더에
             T.SCENES_PATH = os.path.join(eng_dir, os.path.basename(T.SCENES_PATH))
@@ -1046,7 +1058,7 @@ def run_ui():
             wins[k] = 'vis' if vis else 'hid'
         return dict(t='state', ver=VER, wins=wins, click=st['click'], allHidden=st['all_hidden'],
                     hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or ''}, hkOk=dict(st['hk_ok']),
-                    eng=eng.state, engKind=eng.kind, admin=is_admin(), diag=cfg.get('diag') or '', barAlpha=(W['bar'].alpha if 'bar' in W else 1.0),
+                    eng=eng.state, engKind=eng.kind, admin=is_admin(), diag=diag_state(), barAlpha=(W['bar'].alpha if 'bar' in W else 1.0),
                     rm=(st['ctl'] if eng_live() and st['ctl'] else None))   # rm = 외부 기기 연결 상태(이 오버레이가 켠 엔진이 돌 때만)
 
     def push_state():
@@ -1109,10 +1121,20 @@ def run_ui():
         import diag
         return diag
 
+    def diag_state():
+        """로그 수집 동의 'yes' · 'no' · ''(아직 안 물음 · 안내가 바뀌어 다시 물어야 함 — 12-14 게임 보안 드라이버 항목 추가)"""
+        try:
+            cur = diag_mod().CONSENT_VER_KIND.get('mem', 1)
+        except Exception:
+            cur = None
+        ok = cfg.get('diag') in ('yes', 'no') and (cur is None or cfg.get('diag_ver') == cur)
+        return cfg['diag'] if ok else ''
+
     def set_consent(yes):
         """기존 트래커와 같은 로그 수집 동의 — 두 엔진 설정에 같이 적음(도는 엔진은 제어로 · 안 도는 엔진은 설정 파일에)"""
         dg = diag_mod()
         cfg['diag'] = 'yes' if yes else 'no'
+        cfg['diag_ver'] = dg.CONSENT_VER_KIND.get('mem', 1)   # 12-14: 안내가 바뀌면(diag.py CONSENT_VER_KIND) 다시 물음 (diag_state)
         save_cfg(cfg)
         live = eng_live()
         for k, name in ENG_CFG.items():
@@ -1136,7 +1158,7 @@ def run_ui():
     def make_diag_zip():
         """기존 「진단 파일 만들기」와 같은 방식: 동의했을 때만 · 바탕화면에 ZIP(요약 + 로그 · 사용자 이름 · PC 이름은 가림) → 탐색기에서 보여 줌
         담는 것: 요약.json(프로그램 · 엔진 상태 · Windows · 모니터) · 두 엔진의 진단 로그와 엔진 기록 · 이미지 엔진의 미니맵 조각(최근 3장) · overlay.log"""
-        if cfg.get('diag') != 'yes':
+        if diag_state() != 'yes':
             return None
         dg = diag_mod()
         if eng_live():   # 도는 엔진의 지금 상태 · 미니맵 조각을 받아 둠
@@ -1148,7 +1170,8 @@ def run_ui():
         desk = os.path.join(os.path.expanduser('~'), 'Desktop')
         path = os.path.join(desk if os.path.isdir(desk) else DATA, time.strftime('PromiliaOverlay-진단-%y%m%d-%H%M%S.zip'))
         summary = dict(overlay=VER, made=time.strftime('%Y-%m-%d %H:%M:%S'), site=SITE, engine=eng.kind, engine_state=eng.state, admin=is_admin(),
-                       remote={k: st['ctl'].get(k) for k in ('remote', 'rstate', 'viewers')}, **dg.env())
+                       remote={k: st['ctl'].get(k) for k in ('remote', 'rstate', 'viewers')},
+                       game_drivers=dg.game_drivers(), **dg.env())   # 12-14: 게임 보안 드라이버(BlackCat64.sys) 로드 여부
         import zipfile
         with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
             z.writestr('요약.json', dg._mask(json.dumps(summary, ensure_ascii=False, indent=1, default=str)))
