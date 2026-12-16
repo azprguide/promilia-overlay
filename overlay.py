@@ -38,7 +38,7 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urlparse
 
-VER = '1.0.2'   # 12-14 1.0.2 빌드(사용자 지시 「1.0.2로 빌드」 · 익명 통계에 오버레이 표시 + 이미지 엔진 끌 때 통계 보내기) — 1.0.1 은 12-14 배포됨(GitHub latest). 「빌드 너무 자주 하지 않기」: 다음 빌드 · 번호는 사용자가 정할 때 (배포된 dist\v1.0.0 · v1.0.1 은 덮어쓰지 않음)
+VER = '1.0.4'   # 1.0.3(6bf331d8…)은 12-16 GitHub 배포됨 → dist\v1.0.3 덮어쓰지 않음 · 1.0.4 = 최소 크기는 필터 가로폭만 · 관측 기록 수집 창 크기(사용자가 하자고 할 때 빌드) · 이전 기록: 12-16 1.0.3(사용자 지시 · 창 단추 _ X · 댓글 사진 창 · 화면 위 알림) — 1.0.2 는 12-14 배포됨(GitHub latest). 「빌드 너무 자주 하지 않기」: 다음 빌드 · 번호는 사용자가 정할 때 (배포된 dist\v1.0.0 ~ v1.0.2 는 덮어쓰지 않음 · 1.0.3 은 12-16 사용자 지시로 같은 번호로 다시 빌드 · 첫 빌드는 dist\v1.0.3_이전빌드_79902f5d)
 NAME = '프로밀리아 모험맵 오버레이'
 
 
@@ -110,6 +110,8 @@ user32.SetWindowLongPtrW.restype = LONG_PTR
 user32.SetWindowLongPtrW.argtypes = (wintypes.HWND, ctypes.c_int, LONG_PTR)
 user32.SetLayeredWindowAttributes.argtypes = (wintypes.HWND, wintypes.COLORREF, wintypes.BYTE, wintypes.DWORD)
 user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT)
+user32.GetForegroundWindow.restype = wintypes.HWND
+user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
 user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
 user32.IsIconic.argtypes = (wintypes.HWND,)
 user32.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
@@ -481,7 +483,7 @@ def run_ui():
     clr.AddReference(os.path.join(BASE, 'wv2', 'Microsoft.Web.WebView2.WinForms.dll'))
     import System.Windows.Forms as WF
     import System.Drawing.Drawing2D as D2
-    from System import Action, String
+    from System import Action, IntPtr, String
     from System.Reflection import BindingFlags
     from System.Threading.Tasks import Task
     from System.Drawing import Color, Font, FontStyle, Size, Point, PointF, Icon, Rectangle, ContentAlignment, Pen, SolidBrush
@@ -494,18 +496,23 @@ def run_ui():
     cfg.setdefault('alpha', {})
     if not isinstance(cfg['wins'], dict):
         cfg['wins'] = {}
+    if not cfg.get('gacha_wh'):   # 1.0.4: 예전의 큰 크기(880×900)로 저장된 관측 기록 수집 창 자리를 한 번만 지움
+        cfg['wins'].pop('/ov?v=gacha', None)
+        cfg['gacha_wh'] = 1
     if not isinstance(cfg['alpha'], dict):
         cfg['alpha'] = {}
     S = (user32.GetDpiForSystem() or 96) / 96.0
     px = lambda v: int(round(v * S))
     col = lambda k: Color.FromArgb(*C[k])
     ui_font, ui_bold, small_font = Font('Malgun Gothic', 9.0), Font('Malgun Gothic', 9.0, FontStyle.Bold), Font('Malgun Gothic', 7.5, FontStyle.Bold)
+    nt_font = Font('Malgun Gothic', 10.5, FontStyle.Bold)   # 화면 위 알림 제목
     ico_font, sym_font = Font('Segoe MDL2 Assets', 9.0), Font('Segoe UI Symbol', 10.0)
     ico_path = os.path.join(BASE, 'assets', 'overlay.ico')
     app_icon = Icon(ico_path) if os.path.exists(ico_path) else None
     st = dict(click=bool(cfg.get('click_through')), env=None, quitting=False, started=False, hk_ok={}, hk_tid=None, hk_pause=False,
               all_hidden=False, hidden_keys=[], n_pages=0)
-    W = {}   # 열린 창: 키 → OvWin  (bar · start · acct · set · /map · /map:view · 페이지 주소)
+    W = {}   # 열린 창: 키 → OvWin  (bar · start · acct · set · /map · /map:view · /map:dt · 페이지 주소)
+    DT = '/map:dt'   # 12-16 모험맵 댓글 · 사진 창(사이트 보기 방식 「따로 된 창」 · pgOvDt) — X 는 숨기기만(다음에 항목을 누르면 다시 씀) · 모험맵을 닫을 때 같이 닫음
     NO_CT = ('bar', 'start', 'acct', 'set')   # 클릭 통과를 걸지 않는 창
     tip = WF.ToolTip()
     # 문서가 막 만들어진 때는 <html> 이 아직 없음 → 생기는 즉시 pg-embed (첫 화면 전에 · 사이트 탑바 · 바닥 숨김 = theme.css · 사이트 common.js 도 UA 로 한 번 더)
@@ -552,7 +559,7 @@ def run_ui():
         def __init__(self, key, title, url, bounds, bar=True, alpha=0.95, map_view=False, page=False):
             self.key, self.url, self.map_view, self.page = key, url, map_view, page
             self.pair = None
-            self.icon, self.iconized = None, False   # 모험맵 한쪽을 닫았을 때의 작은 아이콘 창
+            self.icon, self.iconized = None, False   # 모험맵 한쪽을 접었을 때의 작은 아이콘 창
             self.closing = False
             self.pending = None          # 지도 창: 팝업을 받을 준비가 되면 할 일
             self.alpha = float(cfg['alpha'].get(key, alpha)) if (bar or key == 'bar') else 1.0   # 툴바도 투명도(툴바 아래 막대 · 12-13)
@@ -568,7 +575,7 @@ def run_ui():
             if bar:
                 f.ControlBox = False
                 f.FormBorderStyle = WF.FormBorderStyle.Sizable   # 제목 줄 없는 크기 조절 창(가장자리를 끌어 크기 조절)
-                f.MinimumSize = Size(px(300), px(220))
+                f.MinimumSize = Size(*min_size(key))   # 12-16 사용자 지시: 필터 가로폭만 제한
             else:
                 f.FormBorderStyle = getattr(WF.FormBorderStyle, 'None')
             f.Bounds = bounds
@@ -629,9 +636,10 @@ def run_ui():
             sl.MouseWheel += lambda _s, e: (self.set_alpha(self.alpha + (0.05 if e.Delta > 0 else -0.05)), self.save_alpha())
             sl.MouseEnter += lambda _s, _e: sl.Focus()
             bar.Controls.Add(sl)
-            self.b_min = self._btn('', '숨기기 (툴바에서 다시 열기)', self.hide)
-            self.b_max = self._btn('', '최대화', self.toggle_max)
-            self._btn('', '닫기', self.close, danger=True)
+            # 12-16 사용자 지시: 단추는 _ · X 둘만 — 최대화는 위 막대 두 번 누르기 · 모험맵의 _ 는 작은 아이콘으로 접기(예전엔 아이콘 없이 숨었음)
+            fold = self.key in ('/map', '/map:view', DT)
+            self.b_min = self._btn('', '작은 아이콘으로 접기' if fold else '숨기기 (툴바에서 다시 열기)', self.to_icon if fold else self.hide)
+            self._btn('', '닫기' if self.key == DT or not fold else '모험맵 닫기 (필터 · 지도 함께)', self.close, danger=True)
             f.Controls.Add(bar)   # 막대가 먼저 자리를 잡고(위) 나머지를 페이지가 채움
 
         def _btn(self, glyph, tiptext, fn, danger=False):
@@ -728,8 +736,6 @@ def run_ui():
         def toggle_max(self):
             f = self.form
             f.WindowState = WF.FormWindowState.Normal if f.WindowState == WF.FormWindowState.Maximized else WF.FormWindowState.Maximized
-            if getattr(self, 'b_max', None) is not None:
-                self.b_max.Text = '' if f.WindowState == WF.FormWindowState.Maximized else ''
 
         def remember(self):
             f = self.form
@@ -737,10 +743,12 @@ def run_ui():
                 b = f.Bounds
                 cfg['wins'][self.key] = [b.X, b.Y, b.Width, b.Height]
 
-        # ── 모험맵 두 창을 따로 닫기 (12-13 사용자 지시) ──
-        # 항목 창(필터) · 지도 창은 한 페이지라 한쪽만 정말 닫으면 다른 쪽이 멈춤 → X 를 누른 창은 작은 아이콘(툴바 Sparkle 같은 네모)으로 접고,
-        # 아이콘을 누르면 그 창을 다시 엶 · 다른 쪽도 이미 아이콘이면 그때 모험맵 전체를 닫음 · 툴바의 「모험맵」을 누르면 둘 다 다시 엶
+        # ── 모험맵 두 창을 따로 접기 (12-13 · 12-16 사용자 지시) ──
+        # 항목 창(필터) · 지도 창은 한 페이지라 한쪽만 정말 닫으면 다른 쪽이 멈춤 → _ 를 누른 창은 작은 아이콘(툴바 Sparkle 같은 네모)으로 접고,
+        # 아이콘을 누르면 그 창을 다시 엶 · X 는 둘 다 닫음 · 툴바의 「모험맵」을 누르면 둘 다 다시 엶
         def to_icon(self):
+            if self.iconized:
+                return
             self.remember()
             save_cfg(cfg)
             f = self.form
@@ -755,13 +763,13 @@ def run_ui():
                 m.BackColor = col('bar')
                 lab = WF.Label()
                 lab.Dock = WF.DockStyle.Fill
-                lab.Text = '' if not self.map_view else ''   # 필터 · 지도 핀
+                lab.Text = chr(0xE8BD) if self.key == DT else '' if not self.map_view else ''   # 댓글 · 필터 · 지도 핀
                 lab.Font = Font('Segoe MDL2 Assets', 15.0)
                 lab.ForeColor = col('gold')
                 lab.BackColor = col('bar')
                 lab.TextAlign = ContentAlignment.MiddleCenter
                 lab.Cursor = WF.Cursors.Hand
-                tip.SetToolTip(lab, ('모험맵 필터 · 파밍 루트 창 열기' if not self.map_view else '모험맵 지도 창 열기') + ' (끌어서 옮기기)')
+                tip.SetToolTip(lab, ('댓글 · 사진 창 열기' if self.key == DT else '모험맵 필터 · 파밍 루트 창 열기' if not self.map_view else '모험맵 지도 창 열기') + ' (끌어서 옮기기)')
                 m.Controls.Add(lab)
                 drag0 = {'p': None, 'moved': False}
 
@@ -812,12 +820,17 @@ def run_ui():
                     pass
                 self.icon = None
 
-        def close(self):
+        def close(self, real=False):
             if self.closing:
                 return
-            p = self.pair
-            if p is not None and not p.closing and not p.iconized and not st['quitting']:
-                return self.to_icon()   # 모험맵: 한쪽만 닫으면 아이콘으로 (위 설명)
+            if self.key == DT and not real and not st['quitting']:   # 댓글 · 사진 창: 숨기고 페이지에 알림(열어 둔 항목을 닫음)
+                self.drop_icon()
+                self.remember()
+                save_cfg(cfg)
+                self.form.Hide()
+                if '/map' in W:
+                    W['/map'].post({'t': 'dt', 'a': 'closed'})
+                return
             self.drop_icon()
             self.closing = True
             self.remember()
@@ -833,6 +846,8 @@ def run_ui():
                 pass
             if self.pair is not None and not self.pair.closing:   # 모험맵은 항목 창 · 지도 창을 같이 닫음
                 self.pair.close()
+            if self.key == '/map' and DT in W:
+                W[DT].close(True)
             if self.key == 'start' and not st['started']:
                 return quit_app()
             push_state()
@@ -899,7 +914,25 @@ def run_ui():
                 pass
     st['env_ok'] = False
 
-    # ── 기본 자리 ──
+    # ── 기본 크기 · 자리 ──
+    PAGE_WH = {'/ov?v=gacha': (460, 720)}   # 사이트 페이지 창 중 기본(880×900)과 다른 것 — 관측 기록 수집은 좁은 한 줄 화면 (12-16 사용자 지시)
+
+    def def_size(key):   # 창마다 기본 크기(실제 화소 · 화면이 작으면 화면에 맞춤) = 「처음대로」 크기
+        wa = wa_()
+        if key == '/map:view':
+            return min(px(600), wa.Width // 2), min(px(680), wa.Height - px(120))
+        if key == '/map':
+            return min(px(420), wa.Width // 3), min(px(820), wa.Height - px(80))
+        if key == DT:
+            return min(px(420), wa.Width // 3), min(px(700), wa.Height - px(80))
+        if key in ('start', 'acct', 'set'):
+            return min(px(440), wa.Width - px(40)), min(px(760 if key == 'start' else 640), wa.Height - px(40))
+        w, h = PAGE_WH.get(key, (880, 900))
+        return min(px(w), wa.Width - px(120)), min(px(h), wa.Height - px(80))
+
+    def min_size(key):   # 최소 크기 (12-16 사용자 지시): 모험맵 필터의 가로폭만(= 기본 폭) · 필터 세로와 나머지 창은 제한 없음 — 창을 잃어버리지 않게 위 막대의 - · X 를 누를 만큼만 남김
+        return (def_size(key)[0] if key == '/map' else px(140)), px(100)
+
     def cascade(w, h):
         wa = wa_()
         n = st['n_pages'] % 6
@@ -924,11 +957,17 @@ def run_ui():
 
     def map_rects():
         wa = wa_()
-        vw, vh = min(px(600), wa.Width // 2), min(px(680), wa.Height - px(120))
+        vw, vh = def_size('/map:view')
         view = Rectangle(wa.Right - vw - px(24), wa.Top + px(48), vw, vh)
-        pw, ph = min(px(420), wa.Width // 3), min(px(820), wa.Height - px(80))
+        pw, ph = def_size('/map')
         panel = Rectangle(view.X - pw - px(12), wa.Top + px(48), pw, ph)   # 게임 미니맵(왼쪽 위)을 가리지 않게 오른쪽에
         return saved('/map', panel), saved('/map:view', view)
+
+    def dt_rect():   # 댓글 · 사진 창: 필터 창 왼쪽에 자리가 있으면 거기 · 없으면 화면 가운데
+        wa, pr = wa_(), map_rects()[0]
+        w, h = def_size(DT)
+        x = pr.X - w - px(12)
+        return saved(DT, Rectangle(x, pr.Y, w, h) if x >= wa.Left + px(8) else center(420, 700))
 
     def bar_rect():
         wa = wa_()
@@ -946,7 +985,7 @@ def run_ui():
             return w.show(True)
         if not str(href).startswith('/'):
             return
-        w = OvWin(key, label or '프로밀리아 가이드', SITE + href, saved(key, cascade(880, 900)), page=True)
+        w = OvWin(key, label or '프로밀리아 가이드', SITE + href, saved(key, cascade(*PAGE_WH.get(key, (880, 900)))), page=True)
         w.show(True)
 
     def open_map():
@@ -1020,7 +1059,7 @@ def run_ui():
                 if w.iconized and w.icon is not None:
                     w.icon.Show()
                     user32.SetWindowPos(hwnd_of(w.icon), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
-                elif not w.map_view or w.pair is not None:
+                elif k != DT or k in st['hidden_keys']:
                     w.show(False)
             st['all_hidden'] = False
             st['hidden_keys'] = []
@@ -1046,13 +1085,13 @@ def run_ui():
             if k == 'bar':
                 continue
             w.form.WindowState = WF.FormWindowState.Normal
-            w.form.Bounds = pr if k == '/map' else vr if k == '/map:view' else center(440, 760 if k == 'start' else 640) if k in ('start', 'acct', 'set') else cascade(880, 900)
+            w.form.Bounds = pr if k == '/map' else vr if k == '/map:view' else dt_rect() if k == DT else center(440, 760 if k == 'start' else 640) if k in ('start', 'acct', 'set') else cascade(*PAGE_WH.get(k, (880, 900)))
 
     # ── 상태 → 모든 창 ──
     def state():
         wins = {}
         for k, w in W.items():
-            if k in ('bar', 'start', 'acct', 'set', '/map:view'):
+            if k in ('bar', 'start', 'acct', 'set', '/map:view', DT):
                 continue
             vis = w.form.Visible or (k == '/map' and w.pair is not None and w.pair.form.Visible)   # 모험맵은 두 창 중 하나라도 보이면 '보임'
             wins[k] = 'vis' if vis else 'hid'
@@ -1265,6 +1304,16 @@ def run_ui():
             threading.Thread(target=(lambda: eng.start(k)) if k in ('mem', 'img') else eng.stop, daemon=True).start()
         elif t == 'ov' and d.get('a') == 'panel':   # 항목 상세를 열면 그 항목 창을 앞으로(게임에서 포커스를 뺏지 않음)
             win.show(False)
+        elif t == 'ov' and d.get('a') == 'dt':   # 댓글 · 사진 창 보이기 · 숨기기 (12-16)
+            w = W.get(DT)
+            if w is not None and w.pending is None:
+                if d.get('v'):
+                    w.show(False)
+                else:
+                    w.drop_icon()
+                    w.form.Hide()
+        elif t == 'notice':   # 화면 가운데 위 알림 (12-16 · 트래커 연결 실패)
+            show_notice(str(d.get('title') or '')[:80], str(d.get('body') or '')[:400])
         elif t == 'hk' and d.get('k') in ('toggle', 'click'):
             v = str(d.get('v') or '')
             cfg['hk_' + d['k']] = v if (not v or parse_hotkey(v)) else cfg.get('hk_' + d['k'])
@@ -1281,14 +1330,104 @@ def run_ui():
         a.Cancel = True   # 그 밖의 주소는 평소 브라우저로
         webbrowser.open(u)
 
+    # ── 화면 가운데 위 알림 (12-16 사용자 지시 「연결 실패되면 팝업으로 · 위치는 중앙 상단」) ──
+    # 게임 포커스를 뺏지 않고(NOACTIVATE) 9초 뒤 사라짐 · 누르면 모험맵 필터 창을 앞으로
+    nt = {'f': None, 't': None}
+
+    def notice_close():
+        f, t = nt['f'], nt['t']
+        nt['f'] = nt['t'] = None
+        if t is not None:
+            t.Stop()
+            t.Dispose()
+        if f is not None:
+            try:
+                f.Close()
+                f.Dispose()
+            except Exception:
+                pass
+
+    def show_notice(title, body):
+        if st['quitting'] or not title:
+            return
+        notice_close()
+        try:   # 지금 쓰는 창(보통 게임)이 있는 모니터
+            wa = WF.Screen.FromHandle(IntPtr(int(user32.GetForegroundWindow() or 0))).WorkingArea
+        except Exception:
+            wa = wa_()
+        w, pad = min(px(440), wa.Width - px(40)), px(16)
+        tw = w - pad * 2 - px(20)
+        flags = WF.TextFormatFlags.WordBreak
+        hb = WF.TextRenderer.MeasureText(body, ui_font, Size(tw, 4000), flags).Height if body else 0
+        ht = WF.TextRenderer.MeasureText(title, nt_font, Size(tw, 4000), flags).Height
+        h = px(13) + ht + (px(5) + hb if body else 0) + px(14)
+        f = WF.Form()
+        f.FormBorderStyle = getattr(WF.FormBorderStyle, 'None')
+        f.ShowInTaskbar = False
+        f.TopMost = True
+        f.StartPosition = WF.FormStartPosition.Manual
+        f.BackColor = col('bar')
+        f.Bounds = Rectangle(wa.Left + (wa.Width - w) // 2, wa.Top + px(28), w, h)
+        strip = WF.Panel()
+        strip.BackColor = Color.FromArgb(229, 72, 77)
+        strip.SetBounds(0, 0, px(4), h)
+
+        def label(text, font, color, y, hh):
+            lb = WF.Label()
+            lb.Text, lb.Font, lb.ForeColor, lb.BackColor = text, font, color, col('bar')
+            lb.UseMnemonic = False
+            lb.SetBounds(pad + px(4), y, tw + px(6), hh)
+            return lb
+        lt = label(title, nt_font, col('tx'), px(13), ht)
+        lbs = [lt] + ([label(body, ui_font, col('tx2'), px(13) + ht + px(5), hb + px(2))] if body else [])
+        x = WF.Label()
+        x.Text, x.Font, x.ForeColor, x.BackColor = chr(0xE8BB), ico_font, col('tx2'), col('bar')
+        x.TextAlign = ContentAlignment.MiddleCenter
+        x.SetBounds(w - px(34), px(6), px(28), px(26))
+        x.MouseDown += lambda _s, _e: invoke(notice_close)
+
+        def go(_s, _e):
+            def act():
+                notice_close()
+                if '/map' in W:
+                    W['/map'].show(True)
+            invoke(act)
+        f.Controls.Add(x)
+        for c in lbs + [strip]:
+            f.Controls.Add(c)
+            c.MouseDown += go
+            c.Cursor = WF.Cursors.Hand
+        f.MouseDown += go
+        hw, fg = hwnd_of(f), int(user32.GetForegroundWindow() or 0)
+        dwm(f, 33, 2)
+        dwm(f, 34, C['line'][0] | (C['line'][1] << 8) | (C['line'][2] << 16))
+        user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_NOACTIVATE)
+        user32.ShowWindow(hw, SW_SHOWNOACTIVATE)
+        user32.SetWindowPos(hw, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        t = WF.Timer()
+        t.Interval = 9000
+        t.Tick += lambda _s, _e: notice_close()
+        t.Start()
+        nt['f'], nt['t'] = f, t
+
+        def back():   # 쓰던 창(게임)에 초점을 돌려줌 — 오버레이 창을 쓰던 중이면 NOACTIVATE 로도 알림이 활성화될 때가 있음
+            if fg and fg != hw and int(user32.GetForegroundWindow() or 0) == hw:
+                user32.SetForegroundWindow(wintypes.HWND(fg))
+        back()
+        invoke(back)
+
     def on_new_window(win, a):
         name = ''
         try:
             name = str(a.Name or '')
         except Exception:
             pass
+        v = None
         if name == 'pgOvMap' and win.key == '/map' and win.pair is not None:   # 모험맵 지도 칸 → 지도 창
             v = win.pair
+        elif name == 'pgOvDt' and win.key in ('/map', '/map:view', DT) and '/map' in W:   # 댓글 · 사진 → 별도 창 (처음 쓸 때 만듦)
+            v = W.get(DT) or OvWin(DT, '모험맵 · 댓글 · 사진', None, dt_rect(), map_view=True)
+        if v is not None:
             if v.wv.CoreWebView2 is not None:
                 a.NewWindow = v.wv.CoreWebView2
                 a.Handled = True
