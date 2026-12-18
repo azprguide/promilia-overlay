@@ -38,7 +38,7 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urlparse
 
-VER = '1.0.4'   # 1.0.3(6bf331d8…)은 12-16 GitHub 배포됨 → dist\v1.0.3 덮어쓰지 않음 · 1.0.4 = 최소 크기는 필터 가로폭만 · 관측 기록 수집 창 크기(사용자가 하자고 할 때 빌드) · 이전 기록: 12-16 1.0.3(사용자 지시 · 창 단추 _ X · 댓글 사진 창 · 화면 위 알림) — 1.0.2 는 12-14 배포됨(GitHub latest). 「빌드 너무 자주 하지 않기」: 다음 빌드 · 번호는 사용자가 정할 때 (배포된 dist\v1.0.0 ~ v1.0.2 는 덮어쓰지 않음 · 1.0.3 은 12-16 사용자 지시로 같은 번호로 다시 빌드 · 첫 빌드는 dist\v1.0.3_이전빌드_79902f5d)
+VER = '1.0.5'   # 12-18 1.0.5(사용자 지시): 접은 작은 버튼 자리를 창과 따로 기억(cfg icons) · 이미지 엔진 사이트 주소 azprguide.xyz — 1.0.0~1.0.4 는 GitHub 배포됨(dist 폴더 덮어쓰지 않음)
 NAME = '프로밀리아 모험맵 오버레이'
 
 
@@ -782,7 +782,9 @@ def run_ui():
                     if p and e.Button == WF.MouseButtons.Left and abs(e.X - p[0]) + abs(e.Y - p[1]) > 4:
                         drag0['p'], drag0['moved'] = None, True
                         user32.ReleaseCapture()
-                        user32.SendMessageW(hwnd_of(m), WM_NCLBUTTONDOWN, HTCAPTION, 0)
+                        user32.SendMessageW(hwnd_of(m), WM_NCLBUTTONDOWN, HTCAPTION, 0)   # 끄는 동안 여기서 기다렸다가 놓으면 돌아옴
+                        cfg.setdefault('icons', {})[self.key] = [m.Left, m.Top]   # 12-18 사용자 지시: 옮긴 자리를 창과 따로 기억 (창 자리는 그대로)
+                        save_cfg(cfg)
 
                 def up(_s, e):
                     if e.Button == WF.MouseButtons.Left and not drag0['moved']:
@@ -802,7 +804,9 @@ def run_ui():
                     user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_NOACTIVATE)   # 눌러도 게임 포커스를 안 뺏음
                 m.Shown += shown
                 m.MinimumSize = Size(px(46), px(46))
-                m.Bounds = Rectangle(r.X + px(6), r.Y + px(6), px(46), px(46))   # 닫은 창의 왼쪽 위 자리
+                ip = (cfg.get('icons') or {}).get(self.key)   # 12-18: 전에 옮겨 둔 자리 · 없거나 화면 밖(모니터 · 해상도가 바뀜)이면 닫은 창의 왼쪽 위
+                ok = isinstance(ip, list) and len(ip) == 2 and any(sc.WorkingArea.Contains(Point(int(ip[0]) + px(23), int(ip[1]) + px(23))) for sc in WF.Screen.AllScreens)
+                m.Bounds = Rectangle(int(ip[0]), int(ip[1]), px(46), px(46)) if ok else Rectangle(r.X + px(6), r.Y + px(6), px(46), px(46))
             self.iconized = True
             self.icon.Show()
             b0 = self.icon.Bounds
@@ -1073,7 +1077,7 @@ def run_ui():
         push_state()
 
     def reset_all():
-        cfg['wins'], cfg['bar_pos'] = {}, None
+        cfg['wins'], cfg['bar_pos'], cfg['icons'] = {}, None, {}   # 12-18: 접은 작은 버튼 자리도 처음대로
         save_cfg(cfg)
         st['n_pages'] = 0
         b = W.get('bar')
