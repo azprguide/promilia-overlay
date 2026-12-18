@@ -28,6 +28,7 @@
 import os
 import sys
 import json
+import re
 import time
 import ctypes
 import socket
@@ -38,7 +39,8 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urlparse
 
-VER = '1.0.5'   # 12-18 1.0.5(사용자 지시): 접은 작은 버튼 자리를 창과 따로 기억(cfg icons) · 이미지 엔진 사이트 주소 azprguide.xyz — 1.0.0~1.0.4 는 GitHub 배포됨(dist 폴더 덮어쓰지 않음)
+VER = '1.1.1'   # 12-18 1.1.1(사용자 지시): 이미지 트래커가 게임 창만 캡처(Windows.Graphics.Capture · promilia-tracker2\capture.py) — 오버레이 툴바 등이 미니맵을 덮어도 인식 · 1.1.0 은 dist 폴더 덮어쓰지 않음
+# 이전: 12-18 1.1.0(사용자 지시): 메모리 방식 트래커(관리자 권한 · 게임 메모리 읽기) 삭제 — 이미지 방식만 · 사이트는 1.1.0 미만을 필수 업데이트로 막음 · 1.0.0~1.0.5 는 dist 폴더 덮어쓰지 않음
 NAME = '프로밀리아 모험맵 오버레이'
 
 
@@ -189,6 +191,8 @@ def port_open():
 def run_engine():
     """기존 트래커(main · --nogui)를 그대로 돌림 — 웹소켓 서버 + 좌표 찾기 · 오버레이(부모)가 꺼지거나 끄기 이벤트가 오면 끝"""
     kind = _arg('--engine')
+    if kind != 'img':   # 12-18 1.1.0: 메모리 엔진 삭제
+        return
     parent = int(_arg('--parent') or 0)
     stop = _arg('--stop')
     eng_dir = os.path.join(DATA, 'engine-' + kind)
@@ -366,7 +370,7 @@ class Engine:
             self.gen += 1
             gen, self.kind = self.gen, kind
             self.state = 'off'
-        if kind not in ('mem', 'img'):
+        if kind != 'img':   # 12-18 1.1.0: 이미지 엔진만
             self.kind = 'off'
             self.on_change()
             return
@@ -1099,7 +1103,7 @@ def run_ui():
                 continue
             vis = w.form.Visible or (k == '/map' and w.pair is not None and w.pair.form.Visible)   # 모험맵은 두 창 중 하나라도 보이면 '보임'
             wins[k] = 'vis' if vis else 'hid'
-        return dict(t='state', ver=VER, wins=wins, click=st['click'], allHidden=st['all_hidden'],
+        return dict(t='state', ver=VER, upd=1, wins=wins, click=st['click'], allHidden=st['all_hidden'],
                     hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or ''}, hkOk=dict(st['hk_ok']),
                     eng=eng.state, engKind=eng.kind, admin=is_admin(), diag=diag_state(), barAlpha=(W['bar'].alpha if 'bar' in W else 1.0),
                     rm=(st['ctl'] if eng_live() and st['ctl'] else None))   # rm = 외부 기기 연결 상태(이 오버레이가 켠 엔진이 돌 때만)
@@ -1167,7 +1171,7 @@ def run_ui():
     def diag_state():
         """로그 수집 동의 'yes' · 'no' · ''(아직 안 물음 · 안내가 바뀌어 다시 물어야 함 — 12-14 게임 보안 드라이버 항목 추가)"""
         try:
-            cur = diag_mod().CONSENT_VER_KIND.get('mem', 1)
+            cur = diag_mod().CONSENT_VER_KIND.get('ocr', 1)   # 12-18 1.1.0: 이미지 방식만 — 화면 인식 로그 동의 기준
         except Exception:
             cur = None
         ok = cfg.get('diag') in ('yes', 'no') and (cur is None or cfg.get('diag_ver') == cur)
@@ -1177,10 +1181,12 @@ def run_ui():
         """기존 트래커와 같은 로그 수집 동의 — 두 엔진 설정에 같이 적음(도는 엔진은 제어로 · 안 도는 엔진은 설정 파일에)"""
         dg = diag_mod()
         cfg['diag'] = 'yes' if yes else 'no'
-        cfg['diag_ver'] = dg.CONSENT_VER_KIND.get('mem', 1)   # 12-14: 안내가 바뀌면(diag.py CONSENT_VER_KIND) 다시 물음 (diag_state)
+        cfg['diag_ver'] = dg.CONSENT_VER_KIND.get('ocr', 1)   # 12-14: 안내가 바뀌면(diag.py CONSENT_VER_KIND) 다시 물음 (diag_state) · 12-18 1.1.0: 이미지 기준
         save_cfg(cfg)
         live = eng_live()
         for k, name in ENG_CFG.items():
+            if k != 'img':   # 12-18 1.1.0: 이미지 엔진만
+                continue
             if k == live:
                 ctl('diag', yes=bool(yes))
                 continue
@@ -1212,13 +1218,12 @@ def run_ui():
                 time.sleep(0.15)
         desk = os.path.join(os.path.expanduser('~'), 'Desktop')
         path = os.path.join(desk if os.path.isdir(desk) else DATA, time.strftime('PromiliaOverlay-진단-%y%m%d-%H%M%S.zip'))
-        summary = dict(overlay=VER, made=time.strftime('%Y-%m-%d %H:%M:%S'), site=SITE, engine=eng.kind, engine_state=eng.state, admin=is_admin(),
-                       remote={k: st['ctl'].get(k) for k in ('remote', 'rstate', 'viewers')},
-                       game_drivers=dg.game_drivers(), **dg.env())   # 12-14: 게임 보안 드라이버(BlackCat64.sys) 로드 여부
+        summary = dict(overlay=VER, made=time.strftime('%Y-%m-%d %H:%M:%S'), site=SITE, engine=eng.kind, engine_state=eng.state,
+                       remote={k: st['ctl'].get(k) for k in ('remote', 'rstate', 'viewers')}, **dg.env())   # 12-18 1.1.0(사용자 지시): 이미지 트래커처럼 해상도 · 인식 관련만 — 게임 보안 드라이버 · 관리자 권한 뺌
         import zipfile
         with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
             z.writestr('요약.json', dg._mask(json.dumps(summary, ensure_ascii=False, indent=1, default=str)))
-            for k in ('mem', 'img'):
+            for k in ('img',):   # 12-18 1.1.0: 이미지 엔진 로그만
                 d = eng_dir(k)
                 name = dg.LOG_NAME['mem' if k == 'mem' else 'ocr']
                 for n in (name + '.1', name, 'engine.log'):
@@ -1276,6 +1281,8 @@ def run_ui():
             open_single('acct', '계정', 'v=start&acct=1', 440, 640)
         elif t == 'set':
             open_single('set', '오버레이 설정', 'v=set', 460, 680)
+        elif t == 'update':   # 12-18 프로그램 안에서 바로 업데이트
+            upd_start(win)
         elif t == 'quit':
             quit_app()
         elif t == 'hideall':
@@ -1303,9 +1310,9 @@ def run_ui():
             reset_all()
         elif t == 'engine':
             k = d.get('kind')
-            if k in ('mem', 'img') and eng.kind == k and eng.state in ('starting', 'ready', 'external'):
+            if k == 'img' and eng.kind == k and eng.state in ('starting', 'ready', 'external'):
                 return push_state()   # 이미 켜져 있음 (모험맵을 다시 열 때 등)
-            threading.Thread(target=(lambda: eng.start(k)) if k in ('mem', 'img') else eng.stop, daemon=True).start()
+            threading.Thread(target=(lambda: eng.start(k)) if k == 'img' else eng.stop, daemon=True).start()   # 12-18 1.1.0: 'mem' 은 끔
         elif t == 'ov' and d.get('a') == 'panel':   # 항목 상세를 열면 그 항목 창을 앞으로(게임에서 포커스를 뺏지 않음)
             win.show(False)
         elif t == 'ov' and d.get('a') == 'dt':   # 댓글 · 사진 창 보이기 · 숨기기 (12-16)
@@ -1540,6 +1547,53 @@ def run_ui():
         if st['hk_tid']:
             user32.PostThreadMessageW(st['hk_tid'], WM_APP + 1, 0, 0)
 
+    # ── 12-18 사용자 지시 「GitHub 에서 받지 않고 프로그램에서 바로 업데이트」 ──
+    # 시작 화면의 「업데이트」 → { t: 'update' } → GitHub 최신 릴리스의 PromiliaOverlay.exe + .sha256 → 해시가 맞을 때만 바꿔 끼움(지금 exe → .old) → 새 exe 실행 → 이 오버레이 종료
+    # 진행은 그 창에 { t: 'upd', st: run | ok | err, msg, pct, page } · 실패하면 화면이 다운로드 페이지 안내로 · 소스(python) 실행이면 바꿔 끼우지 않음
+    UP = {'busy': False}
+
+    def upd_start(win):
+        if UP['busy']:
+            return
+        UP['busy'] = True
+        tell = lambda **kw: invoke(lambda: win.post(dict(t='upd', **kw)))
+        page = 'https://github.com/azprguide/promilia-overlay/releases/latest'
+
+        def job():
+            try:
+                import types
+                ns = types.SimpleNamespace(upd={}, quit=False)
+                u = _updater().Updater(ns, 'azprguide/promilia-overlay', VER, 'overlay', prefix='', asset='PromiliaOverlay.exe')
+                tell(st='run', msg='새 버전 확인 중…', pct=0)
+                u._check(False)
+                U = ns.upd; page2 = U.get('page') or page
+                if U.get('state') != 'avail':
+                    UP['busy'] = False
+                    return tell(st='err', msg='새 버전 확인 실패' if U.get('state') == 'error' else '이미 최신 버전입니다', page=page2)
+                if not u.can_install():
+                    UP['busy'] = False
+                    return tell(st='err', msg='이 실행 방식에서는 바로 업데이트할 수 없습니다', page=page2)
+                fin = {}
+                u.install(lambda ok, m: fin.update(ok=ok, m=m))
+                while 'ok' not in fin:
+                    mm = re.search(r'(\d+)%', U.get('msg') or '')
+                    tell(st='run', msg=('다운로드 중… ' + mm.group(1) + '%') if mm else '설치 중…', pct=int(mm.group(1)) if mm else 100)
+                    time.sleep(0.3)
+                if fin['ok']:
+                    log('업데이트', VER, '→', U.get('ver'))
+                    tell(st='ok', msg=f'v{U.get("ver")} 설치 완료 · 다시 시작 중…', pct=100)
+                    time.sleep(0.8)
+                    invoke(quit_app)
+                else:
+                    UP['busy'] = False
+                    m0 = fin.get('m') or ''
+                    tell(st='err', msg='업데이트 실패 · ' + ('파일 확인 실패(해시 불일치)' if '해시' in m0 else '프로그램 폴더에 쓸 수 없음' if '권한' in m0 else m0 or '알 수 없는 오류'), page=page2)
+            except Exception:
+                UP['busy'] = False
+                log('업데이트 오류', traceback.format_exc())
+                tell(st='err', msg='업데이트 실패', page=page)
+        threading.Thread(target=job, daemon=True).start()
+
     # ── 끄기 ──
     def quit_app():
         if st['quitting']:
@@ -1611,9 +1665,24 @@ def run_ui():
     WF.Application.Run(host_form)
 
 
+def _updater():
+    """기존 트래커의 업데이트 모듈(promilia-tracker-common/updater.py · exe 에는 함께 들어 있음)"""
+    if not FROZEN:
+        d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'promilia-tracker-common')
+        if d not in sys.path:
+            sys.path.insert(0, d)
+    import updater
+    return updater
+
+
 def main():
     if '--engine' in sys.argv:
         return run_engine()
+    if any(a.startswith('--updated-from=') for a in sys.argv):   # 12-18: 방금 바꿔 끼운 새 버전 — 옛 오버레이가 끝나길 기다리고(최대 20초) 옛 exe(.old)를 지움 · 한 번만 실행 검사보다 먼저
+        try:
+            _updater().after_update()
+        except Exception:
+            log('업데이트 뒤 정리 실패', traceback.format_exc())
     if not single_instance():
         return
     try:
