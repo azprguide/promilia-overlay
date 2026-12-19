@@ -39,7 +39,8 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urlparse
 
-VER = '1.1.1'   # 12-18 1.1.1(사용자 지시): 이미지 트래커가 게임 창만 캡처(Windows.Graphics.Capture · promilia-tracker2\capture.py) — 오버레이 툴바 등이 미니맵을 덮어도 인식 · 1.1.0 은 dist 폴더 덮어쓰지 않음
+VER = '1.1.3'   # 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
+# 이전: 12-18 1.1.1(사용자 지시): 이미지 트래커가 게임 창만 캡처(Windows.Graphics.Capture · promilia-tracker2\capture.py) — 오버레이 툴바 등이 미니맵을 덮어도 인식 · 1.1.0 은 dist 폴더 덮어쓰지 않음
 # 이전: 12-18 1.1.0(사용자 지시): 메모리 방식 트래커(관리자 권한 · 게임 메모리 읽기) 삭제 — 이미지 방식만 · 사이트는 1.1.0 미만을 필수 업데이트로 막음 · 1.0.0~1.0.5 는 dist 폴더 덮어쓰지 않음
 NAME = '프로밀리아 모험맵 오버레이'
 
@@ -191,8 +192,6 @@ def port_open():
 def run_engine():
     """기존 트래커(main · --nogui)를 그대로 돌림 — 웹소켓 서버 + 좌표 찾기 · 오버레이(부모)가 꺼지거나 끄기 이벤트가 오면 끝"""
     kind = _arg('--engine')
-    if kind != 'img':   # 12-18 1.1.0: 메모리 엔진 삭제
-        return
     parent = int(_arg('--parent') or 0)
     stop = _arg('--stop')
     eng_dir = os.path.join(DATA, 'engine-' + kind)
@@ -370,7 +369,7 @@ class Engine:
             self.gen += 1
             gen, self.kind = self.gen, kind
             self.state = 'off'
-        if kind != 'img':   # 12-18 1.1.0: 이미지 엔진만
+        if kind not in ('mem', 'img'):   # 12-19 1.1.2: 메모리 다시
             self.kind = 'off'
             self.on_change()
             return
@@ -1103,7 +1102,7 @@ def run_ui():
                 continue
             vis = w.form.Visible or (k == '/map' and w.pair is not None and w.pair.form.Visible)   # 모험맵은 두 창 중 하나라도 보이면 '보임'
             wins[k] = 'vis' if vis else 'hid'
-        return dict(t='state', ver=VER, upd=1, wins=wins, click=st['click'], allHidden=st['all_hidden'],
+        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, wins=wins, click=st['click'], allHidden=st['all_hidden'],
                     hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or ''}, hkOk=dict(st['hk_ok']),
                     eng=eng.state, engKind=eng.kind, admin=is_admin(), diag=diag_state(), barAlpha=(W['bar'].alpha if 'bar' in W else 1.0),
                     rm=(st['ctl'] if eng_live() and st['ctl'] else None))   # rm = 외부 기기 연결 상태(이 오버레이가 켠 엔진이 돌 때만)
@@ -1171,7 +1170,7 @@ def run_ui():
     def diag_state():
         """로그 수집 동의 'yes' · 'no' · ''(아직 안 물음 · 안내가 바뀌어 다시 물어야 함 — 12-14 게임 보안 드라이버 항목 추가)"""
         try:
-            cur = diag_mod().CONSENT_VER_KIND.get('ocr', 1)   # 12-18 1.1.0: 이미지 방식만 — 화면 인식 로그 동의 기준
+            cur = diag_mod().CONSENT_VER_KIND.get('mem', 1)   # 12-19 1.1.2: 메모리 로그 수집 범위 복구 — 메모리 기준 동의
         except Exception:
             cur = None
         ok = cfg.get('diag') in ('yes', 'no') and (cur is None or cfg.get('diag_ver') == cur)
@@ -1181,12 +1180,10 @@ def run_ui():
         """기존 트래커와 같은 로그 수집 동의 — 두 엔진 설정에 같이 적음(도는 엔진은 제어로 · 안 도는 엔진은 설정 파일에)"""
         dg = diag_mod()
         cfg['diag'] = 'yes' if yes else 'no'
-        cfg['diag_ver'] = dg.CONSENT_VER_KIND.get('ocr', 1)   # 12-14: 안내가 바뀌면(diag.py CONSENT_VER_KIND) 다시 물음 (diag_state) · 12-18 1.1.0: 이미지 기준
+        cfg['diag_ver'] = dg.CONSENT_VER_KIND.get('mem', 1)   # 12-14: 안내가 바뀌면(diag.py CONSENT_VER_KIND) 다시 물음 (diag_state) · 12-19 1.1.2: 메모리 기준 다시
         save_cfg(cfg)
         live = eng_live()
         for k, name in ENG_CFG.items():
-            if k != 'img':   # 12-18 1.1.0: 이미지 엔진만
-                continue
             if k == live:
                 ctl('diag', yes=bool(yes))
                 continue
@@ -1204,10 +1201,10 @@ def run_ui():
                 log('로그 동의 저장 실패', k, e)
         push_state()
 
-    def make_diag_zip():
+    def make_diag_zip(report=False):
         """기존 「진단 파일 만들기」와 같은 방식: 동의했을 때만 · 바탕화면에 ZIP(요약 + 로그 · 사용자 이름 · PC 이름은 가림) → 탐색기에서 보여 줌
         담는 것: 요약.json(프로그램 · 엔진 상태 · Windows · 모니터) · 두 엔진의 진단 로그와 엔진 기록 · 이미지 엔진의 미니맵 조각(최근 3장) · overlay.log"""
-        if diag_state() != 'yes':
+        if diag_state() != 'yes' and not report:   # 12-18: 오류 제보(report)는 사용자가 직접 보내는 것이라 동의 여부와 상관없이 만듦(동의 전이면 엔진 진단 로그는 비어 있음)
             return None
         dg = diag_mod()
         if eng_live():   # 도는 엔진의 지금 상태 · 미니맵 조각을 받아 둠
@@ -1217,13 +1214,14 @@ def run_ui():
                     break
                 time.sleep(0.15)
         desk = os.path.join(os.path.expanduser('~'), 'Desktop')
-        path = os.path.join(desk if os.path.isdir(desk) else DATA, time.strftime('PromiliaOverlay-진단-%y%m%d-%H%M%S.zip'))
-        summary = dict(overlay=VER, made=time.strftime('%Y-%m-%d %H:%M:%S'), site=SITE, engine=eng.kind, engine_state=eng.state,
-                       remote={k: st['ctl'].get(k) for k in ('remote', 'rstate', 'viewers')}, **dg.env())   # 12-18 1.1.0(사용자 지시): 이미지 트래커처럼 해상도 · 인식 관련만 — 게임 보안 드라이버 · 관리자 권한 뺌
+        path = os.path.join(DATA if report else desk if os.path.isdir(desk) else DATA, time.strftime('PromiliaOverlay-진단-%y%m%d-%H%M%S.zip'))   # 오류 제보용은 바탕화면이 아니라 자료 폴더(보낸 뒤 지움)
+        summary = dict(overlay=VER, made=time.strftime('%Y-%m-%d %H:%M:%S'), site=SITE, engine=eng.kind, engine_state=eng.state, admin=is_admin(),
+                       remote={k: st['ctl'].get(k) for k in ('remote', 'rstate', 'viewers')},
+                       game_drivers=dg.game_drivers(), **dg.env())   # 12-19 1.1.2(사용자 지시): 메모리 로그 수집 범위 복구 — 관리자 권한 · 게임 보안 드라이버(BlackCat) 로드 여부
         import zipfile
         with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
             z.writestr('요약.json', dg._mask(json.dumps(summary, ensure_ascii=False, indent=1, default=str)))
-            for k in ('img',):   # 12-18 1.1.0: 이미지 엔진 로그만
+            for k in ('mem', 'img'):   # 12-19 1.1.2: 두 엔진 로그
                 d = eng_dir(k)
                 name = dg.LOG_NAME['mem' if k == 'mem' else 'ocr']
                 for n in (name + '.1', name, 'engine.log'):
@@ -1242,6 +1240,27 @@ def run_ui():
                         z.writestr(n, dg._mask(f.read()))
         log('진단 파일', os.path.basename(path))
         return path
+
+    def diag_report_job(win):
+        """12-18 사용자 지시 「오류 제보에 로그 자동 첨부」: 진단 ZIP 을 만들어 내용을 페이지에 넘김 { t:'diagdata', ok, name, data(base64), size } — 페이지가 제보와 함께 서버로 보냄 · 파일은 바로 지움
+        (웹 페이지는 PC 파일을 직접 못 읽으므로 프로그램이 넘겨줌 · 사이트는 state.rep 로 이 기능이 있는지 봄)"""
+        import base64
+        try:
+            p = make_diag_zip(report=True)
+            with open(p, 'rb') as f:
+                raw = f.read()
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+            res = {'t': 'diagdata', 'ok': len(raw) <= 9 * 1024 * 1024, 'name': os.path.basename(p), 'size': len(raw)}
+            res['data'] = base64.b64encode(raw).decode('ascii') if res['ok'] else ''
+            if not res['ok']:
+                res['err'] = 'big'
+        except Exception as e:
+            log('오류 제보 로그 실패', traceback.format_exc())
+            res = {'t': 'diagdata', 'ok': False, 'err': type(e).__name__}
+        invoke(lambda: win.post(res))
 
     def diag_zip_job(win):
         try:
@@ -1300,6 +1319,8 @@ def run_ui():
                 set_consent(bool(d.get('v')))
             elif d.get('a') == 'zip':
                 threading.Thread(target=diag_zip_job, args=(win,), daemon=True).start()
+            elif d.get('a') == 'report':   # 12-18 오류 제보용 로그(내용을 페이지에 넘김)
+                threading.Thread(target=diag_report_job, args=(win,), daemon=True).start()
         elif t == 'alpha' and win.key == 'bar':   # 툴바 투명도
             win.set_alpha(d.get('v') or 1.0)
             cfg['alpha']['bar'] = win.alpha
@@ -1310,9 +1331,9 @@ def run_ui():
             reset_all()
         elif t == 'engine':
             k = d.get('kind')
-            if k == 'img' and eng.kind == k and eng.state in ('starting', 'ready', 'external'):
+            if k in ('mem', 'img') and eng.kind == k and eng.state in ('starting', 'ready', 'external'):
                 return push_state()   # 이미 켜져 있음 (모험맵을 다시 열 때 등)
-            threading.Thread(target=(lambda: eng.start(k)) if k == 'img' else eng.stop, daemon=True).start()   # 12-18 1.1.0: 'mem' 은 끔
+            threading.Thread(target=(lambda: eng.start(k)) if k in ('mem', 'img') else eng.stop, daemon=True).start()   # 12-19 1.1.2: 메모리 다시
         elif t == 'ov' and d.get('a') == 'panel':   # 항목 상세를 열면 그 항목 창을 앞으로(게임에서 포커스를 뺏지 않음)
             win.show(False)
         elif t == 'ov' and d.get('a') == 'dt':   # 댓글 · 사진 창 보이기 · 숨기기 (12-16)
@@ -1675,9 +1696,40 @@ def _updater():
     return updater
 
 
+def clean_old_exe():
+    """12-18 (사용자 지적 「업데이트 뒤 .old 가 남음」): 바로 업데이트는 실행 중인 exe 를 <이름>.old 로 바꾸고 새 exe 를 넣음(Windows 는 실행 중인 exe 를 덮어쓸 수 없음).
+    after_update 는 옛 오버레이 프로세스 하나만 기다린 뒤 5초만 지워 보고 포기 → 옛 exe 의 바깥(부트로더) 프로세스 · 옛 엔진(--engine · 같은 exe)이 더 오래 남아 있으면 .old 가 그대로 남았음.
+    → 실행할 때마다 뒤에서 .old · .<시각>.old · .new 를 지워 보고, 잠겨 있으면 2분 동안 2초마다 다시 시도"""
+    if not FROZEN:
+        return
+    import glob
+    exe = sys.executable
+    for _ in range(60):
+        left = [p for p in glob.glob(glob.escape(exe) + '.*') if p.lower().endswith(('.old', '.new')) and os.path.isfile(p)]
+        for p in list(left):
+            try:
+                os.remove(p); left.remove(p); log('예전 파일 지움', os.path.basename(p))
+            except OSError:
+                pass
+        if not left:
+            return
+        time.sleep(2)
+
+
 def main():
     if '--engine' in sys.argv:
         return run_engine()
+    if FROZEN and any(a.startswith('--updated-from=') for a in sys.argv) and not os.environ.get('PG_OV_CLEAN'):
+        # 12-18 (사용자 제보 「업데이트하고 나서 오류 · 실행 안 됨」 · overlay.log: _cffi_backend 없음 → .NET(pythonnet) 시작 실패):
+        #   예전 exe 가 새 exe 를 켤 때 PyInstaller 환경 변수(_PYI_* · _MEIPASS2)가 그대로 넘어와 새 exe 가 예전 exe 의 임시 폴더를 씀
+        #   → 예전 exe 가 끝나며 그 폴더를 지우면 모듈이 사라짐. 넘겨받은 변수를 지우고 자기 자신을 깨끗하게 다시 켬(예전 1.0.5 · 1.1.0 에서 업데이트해도 됨)
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith(('_PYI', '_MEIPASS', 'PYINSTALLER'))}
+        env['PYINSTALLER_RESET_ENVIRONMENT'] = '1'; env['PG_OV_CLEAN'] = '1'
+        try:
+            subprocess.Popen([sys.executable] + sys.argv[1:], env=env, close_fds=True, cwd=os.path.dirname(sys.executable))
+            return
+        except Exception:
+            log('업데이트 뒤 다시 켜기 실패', traceback.format_exc())
     if any(a.startswith('--updated-from=') for a in sys.argv):   # 12-18: 방금 바꿔 끼운 새 버전 — 옛 오버레이가 끝나길 기다리고(최대 20초) 옛 exe(.old)를 지움 · 한 번만 실행 검사보다 먼저
         try:
             _updater().after_update()
@@ -1685,6 +1737,7 @@ def main():
             log('업데이트 뒤 정리 실패', traceback.format_exc())
     if not single_instance():
         return
+    threading.Thread(target=clean_old_exe, daemon=True).start()
     try:
         import clr  # noqa: F401  (pythonnet — .NET Framework)
         from System.Threading import Thread, ThreadStart, ApartmentState
