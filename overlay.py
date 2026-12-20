@@ -39,7 +39,7 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urlparse
 
-VER = '1.1.5'   # 12-20 1.1.5(사용자 지시): SPECIAL 키보 감지(이미지 엔진 special.py · 화면 가운데 안내 + 알림음) · 파밍 루트 방향 안내 창(pgOvNav · 게임 화면 위 작은 띠 · 위 막대 없음 · 끌어서 옮김 · 초점 안 뺏음) · 1.1.4 는 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.4(사용자 지시): 관측 기록 이미지 방식 — 쪽 번호 「7/34」 를 숫자 모양으로 읽어 번호 자리에 놓음(pagenum.py) · 게임 화면 위 안내 띠 「신규 +N건 · 총 N건」(toast.py) · 다시 읽으면 틀린 순서 고쳐짐 · 인식 범위 맞추기(gcalib) · 1.1.3 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
+VER = '1.1.6'   # 12-21 1.1.6(사용자 지시 「1.1.6으로 빌드」): SPECIAL 감지 기준 변경(글자 알림 뺌 · 아이콘 + 거리 숫자 + 3연속) · 그 앞 → 12-20 1.1.5(사용자 지시): SPECIAL 키보 감지(이미지 엔진 special.py · 화면 가운데 안내 + 알림음) · 파밍 루트 방향 안내 창(pgOvNav · 게임 화면 위 작은 띠 · 위 막대 없음 · 끌어서 옮김 · 초점 안 뺏음) · 1.1.4 는 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.4(사용자 지시): 관측 기록 이미지 방식 — 쪽 번호 「7/34」 를 숫자 모양으로 읽어 번호 자리에 놓음(pagenum.py) · 게임 화면 위 안내 띠 「신규 +N건 · 총 N건」(toast.py) · 다시 읽으면 틀린 순서 고쳐짐 · 인식 범위 맞추기(gcalib) · 1.1.3 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
 # 이전: 12-18 1.1.1(사용자 지시): 이미지 트래커가 게임 창만 캡처(Windows.Graphics.Capture · promilia-tracker2\capture.py) — 오버레이 툴바 등이 미니맵을 덮어도 인식 · 1.1.0 은 dist 폴더 덮어쓰지 않음
 # 이전: 12-18 1.1.0(사용자 지시): 메모리 방식 트래커(관리자 권한 · 게임 메모리 읽기) 삭제 — 이미지 방식만 · 사이트는 1.1.0 미만을 필수 업데이트로 막음 · 1.0.0~1.0.5 는 dist 폴더 덮어쓰지 않음
 NAME = '프로밀리아 모험맵 오버레이'
@@ -310,10 +310,10 @@ def mem_special(T, elog):
                 pass
             ln, ar = special.dir_lines(d); toast.show(ln, 'sp', r, 8.0, at=0.4, arrow=None if mark else ar, mark=mark, thumb=crop); special.beep()
             try:
-                st = special.status(); diag.log('special', alerts=st['alerts'], ms=st['ms'], dir=(d[1] if d else ''), at=st['at'], score=st['score'], win=r[2:])
+                st = special.status(); diag.log('special', alerts=st['alerts'], ms=st['ms'], dir=(d[1] if d else ''), at=st['at'], score=st['score'], num=st['num'], win=r[2:])
             except Exception:
                 pass
-        special.start(S, None, rect, capture.grab_once, notify, lambda: bool((getattr(getattr(T, 'St', None), 'cfg', None) or {}).get('special', True)))
+        special.start(S, None, rect, capture.grab_once, notify, lambda: bool((getattr(getattr(T, 'St', None), 'cfg', None) or {}).get('special', False)))
         elog('SPECIAL 키보 감지 시작(메모리 방식)')
     except Exception:
         elog('SPECIAL 키보 감지 켜기 실패', traceback.format_exc())
@@ -356,6 +356,9 @@ def engine_ctl(T, eng_dir, elog):
                     elif op == 'special':       # 12-20 SPECIAL 키보 알림 켜기 · 끄기 (이미지 엔진 special.py 가 설정 special 을 봄)
                         St.cfg['special'] = bool(d.get('on'))
                         T.save_cfg()
+                    elif op == 'sp_test':       # 12-20 시험용: SPECIAL 알림을 한 번 냄(화면 캡처 · 원 · 띠가 실제와 같은 길로 나오는지 확인)
+                        import special
+                        special.test_fire()
                     elif op == 'gacha_clear':   # 12-20 「서버 기록 삭제」: 엔진이 들고 있는 관측 기록 + 그 파일을 지움 (이미지 gacha_ocr.clear · 메모리 gacha_history.clear)
                         for mn in ('gacha_ocr', 'gacha_history'):
                             f_ = getattr(sys.modules.get(mn), 'clear', None)
@@ -368,6 +371,12 @@ def engine_ctl(T, eng_dir, elog):
                             os.remove(os.path.join(dd, n))
                         snap = {k: getattr(St, k, None) for k in ('state', 'msg', 'game', 'server', 'clients', 'error', 'debug', 'city', 'method')}
                         snap['score'] = round(float(getattr(St, 'score', 0) or 0), 3)
+                        try:   # 12-20 SPECIAL 키보 감지 · 게임 창 캡처 상태(안 울릴 때 원인 확인용)
+                            import special, capture, toast
+                            snap['special'] = dict(special.status(), cfg=bool(St.cfg.get('special', False)), shots=len(diag.S.get('shots') or []), shot_err=diag.S.get('shot_err', ''), thread=bool(special._S.get('thread')), toast_dead=bool(toast._S.get('dead')))
+                            snap['capture'] = capture.status()
+                        except Exception as e:
+                            snap['special'] = f'{type(e).__name__}: {e}'
                         with open(os.path.join(dd, '엔진상태.json'), 'w', encoding='utf-8') as f:
                             json.dump(snap, f, ensure_ascii=False, indent=1, default=str)
                         for i, (t, im) in enumerate(list(diag.S.get('crops') or [])):
@@ -1191,7 +1200,7 @@ def run_ui():
                 continue
             vis = w.form.Visible or (k == '/map' and w.pair is not None and w.pair.form.Visible)   # 모험맵은 두 창 중 하나라도 보이면 '보임'
             wins[k] = 'vis' if vis else 'hid'
-        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, gclr=1, spf=1, sp=bool(cfg.get('special', True)), navA=float(cfg['alpha'].get(NAV, 0.94)), wins=wins, click=st['click'], allHidden=st['all_hidden'],
+        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, gclr=1, spf=1, sp=bool(cfg.get('special', False)), navA=float(cfg['alpha'].get(NAV, 0.94)), wins=wins, click=st['click'], allHidden=st['all_hidden'],
                     hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or ''}, hkOk=dict(st['hk_ok']),
                     eng=eng.state, engKind=eng.kind, admin=is_admin(), diag=diag_state(), barAlpha=(W['bar'].alpha if 'bar' in W else 1.0),
                     rm=(st['ctl'] if eng_live() and st['ctl'] else None))   # rm = 외부 기기 연결 상태(이 오버레이가 켠 엔진이 돌 때만)
@@ -1269,6 +1278,15 @@ def run_ui():
         cfg['special'] = bool(on)
         save_cfg(cfg)
         live = eng_live()
+        if not on:   # 12-20 사용자 지시: 끄면 임시로 둔 알림 순간 화면을 지움 — 엔진 메모리의 것은 엔진이(special.set_on) · 로그 생성 때 풀어 둔 파일은 여기서
+            for k in ENG_CFG:
+                dd = os.path.join(eng_dir(k), 'dump')
+                try:
+                    for n in (os.listdir(dd) if os.path.isdir(dd) else []):
+                        if n.startswith('SPECIAL알림_'):
+                            os.remove(os.path.join(dd, n))
+                except OSError:
+                    pass
         for k, name in ENG_CFG.items():   # 도는 엔진은 제어로 · 안 도는 엔진은 그 설정 파일에(두 방식 같은 값)
             if k == live:
                 ctl('special', on=bool(on))
