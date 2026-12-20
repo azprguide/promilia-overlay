@@ -13,7 +13,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --distpath dist\v
   --add-binary "wv2\Microsoft.Web.WebView2.Core.dll;wv2" --add-binary "wv2\Microsoft.Web.WebView2.WinForms.dll;wv2" --add-binary "wv2\WebView2Loader.dll;wv2" ^
   --paths ..\promilia-tracker-common --paths ..\promilia-tracker --paths ..\promilia-tracker2 ^
   --hidden-import tracker --hidden-import gacha_history --hidden-import tracker2 --hidden-import capture --hidden-import locator ^
-  --hidden-import gacha_ocr --hidden-import diag --hidden-import relay --hidden-import tls --hidden-import updater ^
+  --hidden-import gacha_ocr --hidden-import pagenum --hidden-import toast --hidden-import diag --hidden-import relay --hidden-import tls --hidden-import updater ^
   --hidden-import clr --collect-all pythonnet --collect-all clr_loader ^
   --hidden-import windows_capture --exclude-module cv2 --exclude-module gui --exclude-module tkinter --exclude-module matplotlib --exclude-module pandas --exclude-module webview ^
   overlay.py

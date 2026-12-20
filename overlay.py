@@ -39,7 +39,7 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urlparse
 
-VER = '1.1.3'   # 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
+VER = '1.1.4'   # 12-20 1.1.4(사용자 지시): 관측 기록 이미지 방식 — 쪽 번호 「7/34」 를 숫자 모양으로 읽어 번호 자리에 놓음(pagenum.py) · 게임 화면 위 안내 띠 「신규 +N건 · 총 N건」(toast.py) · 다시 읽으면 틀린 순서 고쳐짐 · 인식 범위 맞추기(gcalib) · 1.1.3 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
 # 이전: 12-18 1.1.1(사용자 지시): 이미지 트래커가 게임 창만 캡처(Windows.Graphics.Capture · promilia-tracker2\capture.py) — 오버레이 툴바 등이 미니맵을 덮어도 인식 · 1.1.0 은 dist 폴더 덮어쓰지 않음
 # 이전: 12-18 1.1.0(사용자 지시): 메모리 방식 트래커(관리자 권한 · 게임 메모리 읽기) 삭제 — 이미지 방식만 · 사이트는 1.1.0 미만을 필수 업데이트로 막음 · 1.0.0~1.0.5 는 dist 폴더 덮어쓰지 않음
 NAME = '프로밀리아 모험맵 오버레이'
@@ -302,6 +302,11 @@ def engine_ctl(T, eng_dir, elog):
                         St.cfg['diag'], St.cfg['diag_ver'] = ('yes' if d.get('yes') else 'no'), diag.CONSENT_VER
                         T.save_cfg()
                         diag.set_on(bool(d.get('yes')))
+                    elif op == 'gacha_clear':   # 12-20 「서버 기록 삭제」: 엔진이 들고 있는 관측 기록 + 그 파일을 지움 (이미지 gacha_ocr.clear · 메모리 gacha_history.clear)
+                        for mn in ('gacha_ocr', 'gacha_history'):
+                            f_ = getattr(sys.modules.get(mn), 'clear', None)
+                            if f_:
+                                f_()
                     elif op == 'dump':
                         dd = os.path.join(eng_dir, 'dump')
                         os.makedirs(dd, exist_ok=True)
@@ -1102,7 +1107,7 @@ def run_ui():
                 continue
             vis = w.form.Visible or (k == '/map' and w.pair is not None and w.pair.form.Visible)   # 모험맵은 두 창 중 하나라도 보이면 '보임'
             wins[k] = 'vis' if vis else 'hid'
-        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, wins=wins, click=st['click'], allHidden=st['all_hidden'],
+        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, gclr=1, wins=wins, click=st['click'], allHidden=st['all_hidden'],
                     hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or ''}, hkOk=dict(st['hk_ok']),
                     eng=eng.state, engKind=eng.kind, admin=is_admin(), diag=diag_state(), barAlpha=(W['bar'].alpha if 'bar' in W else 1.0),
                     rm=(st['ctl'] if eng_live() and st['ctl'] else None))   # rm = 외부 기기 연결 상태(이 오버레이가 켠 엔진이 돌 때만)
@@ -1327,6 +1332,15 @@ def run_ui():
             save_cfg(cfg)
         elif t == 'title' and getattr(win, 'title', None) is not None:   # 시작 창이 트래커 창이 되면 제목도 「모험맵 트래커」
             win.title.Text = str(d.get('v') or '')[:40]
+        elif t == 'gclear':   # 12-20 사용자 지시 「서버 기록 삭제 = 서버 + PC 전부」: 두 엔진이 이 PC 에 모아 둔 관측 기록 파일을 지움 · 돌고 있는 엔진은 들고 있는 기록도 비움
+            ctl('gacha_clear')
+            for k_, n_ in (('img', 'promilia-tracker2-gacha.json'), ('mem', 'promilia-gacha-history.json')):
+                for p_ in (os.path.join(eng_dir(k_), n_), os.path.join(eng_dir(k_), n_ + '.tmp')):
+                    try:
+                        os.remove(p_)
+                    except OSError:
+                        pass
+            log('관측 기록 PC 파일 삭제')
         elif t == 'reset':
             reset_all()
         elif t == 'engine':
