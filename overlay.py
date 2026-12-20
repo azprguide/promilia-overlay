@@ -39,7 +39,7 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urlparse
 
-VER = '1.1.4'   # 12-20 1.1.4(사용자 지시): 관측 기록 이미지 방식 — 쪽 번호 「7/34」 를 숫자 모양으로 읽어 번호 자리에 놓음(pagenum.py) · 게임 화면 위 안내 띠 「신규 +N건 · 총 N건」(toast.py) · 다시 읽으면 틀린 순서 고쳐짐 · 인식 범위 맞추기(gcalib) · 1.1.3 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
+VER = '1.1.5'   # 12-20 1.1.5(사용자 지시): SPECIAL 키보 감지(이미지 엔진 special.py · 화면 가운데 안내 + 알림음) · 파밍 루트 방향 안내 창(pgOvNav · 게임 화면 위 작은 띠 · 위 막대 없음 · 끌어서 옮김 · 초점 안 뺏음) · 1.1.4 는 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.4(사용자 지시): 관측 기록 이미지 방식 — 쪽 번호 「7/34」 를 숫자 모양으로 읽어 번호 자리에 놓음(pagenum.py) · 게임 화면 위 안내 띠 「신규 +N건 · 총 N건」(toast.py) · 다시 읽으면 틀린 순서 고쳐짐 · 인식 범위 맞추기(gcalib) · 1.1.3 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
 # 이전: 12-18 1.1.1(사용자 지시): 이미지 트래커가 게임 창만 캡처(Windows.Graphics.Capture · promilia-tracker2\capture.py) — 오버레이 툴바 등이 미니맵을 덮어도 인식 · 1.1.0 은 dist 폴더 덮어쓰지 않음
 # 이전: 12-18 1.1.0(사용자 지시): 메모리 방식 트래커(관리자 권한 · 게임 메모리 읽기) 삭제 — 이미지 방식만 · 사이트는 1.1.0 미만을 필수 업데이트로 막음 · 1.0.0~1.0.5 는 dist 폴더 덮어쓰지 않음
 NAME = '프로밀리아 모험맵 오버레이'
@@ -260,12 +260,63 @@ def run_engine():
             T.SCENES_PATH = os.path.join(eng_dir, os.path.basename(T.SCENES_PATH))
         elog('시작', kind, getattr(T, 'VER', ''), '관리자' if is_admin() else '일반 권한')
         threading.Thread(target=engine_ctl, args=(T, eng_dir, elog), daemon=True).start()
+        if kind == 'mem':   # 12-20 사용자 지시: 메모리 방식에서도 SPECIAL 키보 감지(화면 인식)를 함께 돌림 — 이미지 엔진은 스스로 켬
+            threading.Thread(target=mem_special, args=(T, elog), daemon=True).start()
         T.main()
     except SystemExit:
         pass
     except Exception:
         elog('오류', traceback.format_exc())
         os._exit(3)
+
+
+def mem_special(T, elog):
+    """메모리 엔진 프로세스 안에서 이미지 엔진의 SPECIAL 키보 감지(special.py · capture.py · toast.py)를 돌림 — 위치는 메모리로 · 이 알림만 게임 화면 그림으로
+    켜고 끄기 = 엔진 설정 special(기본 켜짐 · engine_ctl 의 op special 이 바꿈)"""
+    try:
+        if not FROZEN:
+            sys.path.append(os.path.join(ROOT, 'promilia-tracker2'))   # 맨 뒤에: 같은 이름 모듈은 메모리 트래커 · 공용 것이 먼저
+        import special, toast, capture, diag
+        from ctypes import wintypes as WT
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)   # 화면 좌표를 실제 px 로(이미지 엔진과 같게)
+        except Exception:
+            pass
+        u = ctypes.WinDLL('user32')
+        u.FindWindowW.restype = WT.HWND; u.FindWindowW.argtypes = [WT.LPCWSTR, WT.LPCWSTR]
+        u.IsIconic.argtypes = [WT.HWND]
+        u.GetClientRect.argtypes = [WT.HWND, ctypes.POINTER(WT.RECT)]; u.ClientToScreen.argtypes = [WT.HWND, ctypes.POINTER(WT.POINT)]
+
+        def rect():
+            h = u.FindWindowW(None, 'AzurPromilia')
+            try:
+                capture.set_game(h)
+            except Exception:
+                pass
+            if not h or u.IsIconic(h):
+                return None
+            rc = WT.RECT(); pt = WT.POINT(0, 0)
+            if not u.GetClientRect(h, ctypes.byref(rc)) or not u.ClientToScreen(h, ctypes.byref(pt)) or rc.bottom < 300:
+                return None
+            return pt.x, pt.y, rc.right, rc.bottom
+
+        class S:   # special.start 가 보는 것만
+            game, quit = 'on', False
+
+        def notify(r, d=None, mark=None, crop=None, img=None):
+            try:
+                diag.shot(img, d[1].replace(' ', '') if d else '')
+            except Exception:
+                pass
+            ln, ar = special.dir_lines(d); toast.show(ln, 'sp', r, 8.0, at=0.4, arrow=None if mark else ar, mark=mark, thumb=crop); special.beep()
+            try:
+                st = special.status(); diag.log('special', alerts=st['alerts'], ms=st['ms'], dir=(d[1] if d else ''), at=st['at'], score=st['score'], win=r[2:])
+            except Exception:
+                pass
+        special.start(S, None, rect, capture.grab_once, notify, lambda: bool((getattr(getattr(T, 'St', None), 'cfg', None) or {}).get('special', True)))
+        elog('SPECIAL 키보 감지 시작(메모리 방식)')
+    except Exception:
+        elog('SPECIAL 키보 감지 켜기 실패', traceback.format_exc())
 
 
 def engine_ctl(T, eng_dir, elog):
@@ -302,6 +353,9 @@ def engine_ctl(T, eng_dir, elog):
                         St.cfg['diag'], St.cfg['diag_ver'] = ('yes' if d.get('yes') else 'no'), diag.CONSENT_VER
                         T.save_cfg()
                         diag.set_on(bool(d.get('yes')))
+                    elif op == 'special':       # 12-20 SPECIAL 키보 알림 켜기 · 끄기 (이미지 엔진 special.py 가 설정 special 을 봄)
+                        St.cfg['special'] = bool(d.get('on'))
+                        T.save_cfg()
                     elif op == 'gacha_clear':   # 12-20 「서버 기록 삭제」: 엔진이 들고 있는 관측 기록 + 그 파일을 지움 (이미지 gacha_ocr.clear · 메모리 gacha_history.clear)
                         for mn in ('gacha_ocr', 'gacha_history'):
                             f_ = getattr(sys.modules.get(mn), 'clear', None)
@@ -318,6 +372,9 @@ def engine_ctl(T, eng_dir, elog):
                             json.dump(snap, f, ensure_ascii=False, indent=1, default=str)
                         for i, (t, im) in enumerate(list(diag.S.get('crops') or [])):
                             im.save(os.path.join(dd, f'미니맵_{i + 1}_{time.strftime("%H%M%S", time.localtime(t))}.png'), 'PNG')
+                        for n, b in (diag.shot_files() if hasattr(diag, 'shot_files') else []):   # 12-20 SPECIAL 키보 알림 순간의 화면(최근 3장)
+                            with open(os.path.join(dd, n), 'wb') as f:
+                                f.write(b)
                     done = last_id
             s = json.dumps(dict(remote=bool(St.cfg.get('remote')), code=St.cfg.get('remote_code') or '', rstate=getattr(St, 'remote', 'off'),
                                 viewers=int(getattr(St, 'viewers', 0) or 0), rerr=bool(getattr(St, 'remote_msg', '')), diag=diag.consent(St.cfg) or '', done=done),
@@ -521,6 +578,7 @@ def run_ui():
               all_hidden=False, hidden_keys=[], n_pages=0)
     W = {}   # 열린 창: 키 → OvWin  (bar · start · acct · set · /map · /map:view · /map:dt · 페이지 주소)
     DT = '/map:dt'   # 12-16 모험맵 댓글 · 사진 창(사이트 보기 방식 「따로 된 창」 · pgOvDt) — X 는 숨기기만(다음에 항목을 누르면 다시 씀) · 모험맵을 닫을 때 같이 닫음
+    NAV = '/map:nav'   # 12-20 파밍 루트 방향 안내 창(pgOvNav) — 위 막대 없는 작은 띠 · 페이지가 크기를 알려 줌(navsize) · 안내가 끝나면 페이지가 닫음 · 모험맵을 닫을 때 같이 닫음
     NO_CT = ('bar', 'start', 'acct', 'set')   # 클릭 통과를 걸지 않는 창
     tip = WF.ToolTip()
     # 문서가 막 만들어진 때는 <html> 이 아직 없음 → 생기는 즉시 pg-embed (첫 화면 전에 · 사이트 탑바 · 바닥 숨김 = theme.css · 사이트 common.js 도 UA 로 한 번 더)
@@ -570,7 +628,7 @@ def run_ui():
             self.icon, self.iconized = None, False   # 모험맵 한쪽을 접었을 때의 작은 아이콘 창
             self.closing = False
             self.pending = None          # 지도 창: 팝업을 받을 준비가 되면 할 일
-            self.alpha = float(cfg['alpha'].get(key, alpha)) if (bar or key == 'bar') else 1.0   # 툴바도 투명도(툴바 아래 막대 · 12-13)
+            self.alpha = float(cfg['alpha'].get(key, 0.94 if key == NAV else alpha)) if (bar or key in ('bar', NAV)) else 1.0   # 툴바도 투명도(툴바 아래 막대 · 12-13)
             self.alpha = min(1.0, max(0.2, self.alpha))
             f = self.form = WF.Form()
             f.Text = ''
@@ -595,7 +653,8 @@ def run_ui():
                 self._make_bar(title)
             f.FormClosing += self._closing
             f.ResizeEnd += lambda _s, _e: (self.remember(), save_cfg(cfg))
-            f.Shown += lambda _s, _e: (dwm(f, 20, 1), dwm(f, 34, C['line'][0] | (C['line'][1] << 8) | (C['line'][2] << 16)), dwm(f, 33, 2), self.apply_style())
+            bc = C['gold'] if key == NAV else C['line']   # 방향 안내 창은 금색 테두리(띠 자체에는 테두리 없음)
+            f.Shown += lambda _s, _e: (dwm(f, 20, 1), dwm(f, 34, bc[0] | (bc[1] << 8) | (bc[2] << 16)), dwm(f, 33, 2), self.apply_style())
             wv.CoreWebView2InitializationCompleted += self._ready
             if st['env'] is not None:
                 wv.EnsureCoreWebView2Async(st['env'])
@@ -712,6 +771,13 @@ def run_ui():
                 hw = hwnd_of(f)
                 user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_LAYERED)
                 user32.SetLayeredWindowAttributes(hw, 0, int(round(self.alpha * 255)), LWA_ALPHA)   # 툴바 아래 투명도 막대(12-13)
+                return
+            if f.IsHandleCreated and self.key == NAV:   # 방향 안내 띠: 눌러도 활성화되지 않음(게임 초점 유지) · 살짝 비침 · 클릭 통과를 켜면 같이 통과
+                hw = hwnd_of(f)
+                ex = user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_LAYERED
+                ex = (ex | WS_EX_TRANSPARENT) if st['click'] else (ex & ~WS_EX_TRANSPARENT)
+                user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, ex)
+                user32.SetLayeredWindowAttributes(hw, 0, int(round(self.alpha * 255)), LWA_ALPHA)   # 안내 창 아래 투명도 막대(12-20)
                 return
             if not f.IsHandleCreated or not getattr(self, 'bar', None):
                 return
@@ -860,6 +926,8 @@ def run_ui():
                 self.pair.close()
             if self.key == '/map' and DT in W:
                 W[DT].close(True)
+            if self.key == '/map' and NAV in W:
+                W[NAV].close()
             if self.key == 'start' and not st['started']:
                 return quit_app()
             push_state()
@@ -981,6 +1049,22 @@ def run_ui():
         x = pr.X - w - px(12)
         return saved(DT, Rectangle(x, pr.Y, w, h) if x >= wa.Left + px(8) else center(420, 700))
 
+    def nav_rect():   # 방향 안내 띠: 화면 위쪽 가운데(옮긴 자리가 있으면 거기)
+        wa = wa_()
+        w, h = px(330), px(80)
+        return saved(NAV, Rectangle(wa.Left + (wa.Width - w) // 2, wa.Top + px(64), w, h))
+
+    def nav_size(w, h):   # 페이지가 알려 준 띠 크기(실제 화소)에 창을 맞춤 · 가운데는 그대로
+        n = W.get(NAV)
+        if n is None:
+            return
+        f, wa = n.form, wa_()
+        w, h = max(px(120), min(int(w), wa.Width - px(16))), max(px(36), min(int(h), px(240)))
+        if abs(w - f.Width) < 2 and abs(h - f.Height) < 2:
+            return
+        x = f.Left + f.Width // 2 - w // 2
+        f.SetBounds(x, f.Top, w, h)
+
     def bar_rect():
         wa = wa_()
         v = cfg.get('bar_pos')
@@ -1097,17 +1181,17 @@ def run_ui():
             if k == 'bar':
                 continue
             w.form.WindowState = WF.FormWindowState.Normal
-            w.form.Bounds = pr if k == '/map' else vr if k == '/map:view' else dt_rect() if k == DT else center(440, 760 if k == 'start' else 640) if k in ('start', 'acct', 'set') else cascade(*PAGE_WH.get(k, (880, 900)))
+            w.form.Bounds = pr if k == '/map' else vr if k == '/map:view' else dt_rect() if k == DT else Rectangle(nav_rect().X, nav_rect().Y, w.form.Width, w.form.Height) if k == NAV else center(440, 760 if k == 'start' else 640) if k in ('start', 'acct', 'set') else cascade(*PAGE_WH.get(k, (880, 900)))
 
     # ── 상태 → 모든 창 ──
     def state():
         wins = {}
         for k, w in W.items():
-            if k in ('bar', 'start', 'acct', 'set', '/map:view', DT):
+            if k in ('bar', 'start', 'acct', 'set', '/map:view', DT, NAV):
                 continue
             vis = w.form.Visible or (k == '/map' and w.pair is not None and w.pair.form.Visible)   # 모험맵은 두 창 중 하나라도 보이면 '보임'
             wins[k] = 'vis' if vis else 'hid'
-        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, gclr=1, wins=wins, click=st['click'], allHidden=st['all_hidden'],
+        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, gclr=1, spf=1, sp=bool(cfg.get('special', True)), navA=float(cfg['alpha'].get(NAV, 0.94)), wins=wins, click=st['click'], allHidden=st['all_hidden'],
                     hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or ''}, hkOk=dict(st['hk_ok']),
                     eng=eng.state, engKind=eng.kind, admin=is_admin(), diag=diag_state(), barAlpha=(W['bar'].alpha if 'bar' in W else 1.0),
                     rm=(st['ctl'] if eng_live() and st['ctl'] else None))   # rm = 외부 기기 연결 상태(이 오버레이가 켠 엔진이 돌 때만)
@@ -1181,6 +1265,27 @@ def run_ui():
         ok = cfg.get('diag') in ('yes', 'no') and (cur is None or cfg.get('diag_ver') == cur)
         return cfg['diag'] if ok else ''
 
+    def set_special(on):   # 12-20 SPECIAL 키보 알림(Beta · 모험맵 「내 위치」 칸의 스위치) — 도는 이미지 엔진은 제어로 · 아니면 그 설정 파일에
+        cfg['special'] = bool(on)
+        save_cfg(cfg)
+        live = eng_live()
+        for k, name in ENG_CFG.items():   # 도는 엔진은 제어로 · 안 도는 엔진은 그 설정 파일에(두 방식 같은 값)
+            if k == live:
+                ctl('special', on=bool(on))
+                continue
+            p = os.path.join(eng_dir(k), name)
+            try:
+                os.makedirs(eng_dir(k), exist_ok=True)
+                c = {}
+                if os.path.exists(p):
+                    with open(p, encoding='utf-8') as f:
+                        c = json.load(f)
+                c['special'] = bool(on)
+                with open(p, 'w', encoding='utf-8') as f:
+                    json.dump(c, f, ensure_ascii=False, indent=1)
+            except (OSError, ValueError) as e:
+                log('SPECIAL 알림 설정 저장 실패', e)
+
     def set_consent(yes):
         """기존 트래커와 같은 로그 수집 동의 — 두 엔진 설정에 같이 적음(도는 엔진은 제어로 · 안 도는 엔진은 설정 파일에)"""
         dg = diag_mod()
@@ -1208,7 +1313,7 @@ def run_ui():
 
     def make_diag_zip(report=False):
         """기존 「진단 파일 만들기」와 같은 방식: 동의했을 때만 · 바탕화면에 ZIP(요약 + 로그 · 사용자 이름 · PC 이름은 가림) → 탐색기에서 보여 줌
-        담는 것: 요약.json(프로그램 · 엔진 상태 · Windows · 모니터) · 두 엔진의 진단 로그와 엔진 기록 · 이미지 엔진의 미니맵 조각(최근 3장) · overlay.log"""
+        담는 것: 요약.json(프로그램 · 엔진 상태 · Windows · 모니터) · 두 엔진의 진단 로그와 엔진 기록 · 이미지 엔진의 미니맵 조각(최근 3장) · SPECIAL 키보 알림 순간의 화면(최근 3장 · 12-20) · overlay.log"""
         if diag_state() != 'yes' and not report:   # 12-18: 오류 제보(report)는 사용자가 직접 보내는 것이라 동의 여부와 상관없이 만듦(동의 전이면 엔진 진단 로그는 비어 있음)
             return None
         dg = diag_mod()
@@ -1295,6 +1400,20 @@ def run_ui():
             if win.key == 'bar':
                 cfg['bar_pos'] = [win.form.Left, win.form.Top]
                 save_cfg(cfg)
+            elif win.key == NAV:
+                win.remember()
+                save_cfg(cfg)
+        elif t == 'navsize' and win.key in (NAV, '/map'):   # 안내 창이 직접 못 보내면 필터 창을 거쳐 옴
+            nav_size(d.get('w') or 0, d.get('h') or 0)
+        elif t == 'navalpha' and win.key in (NAV, '/map') and NAV in W:   # 12-20 안내 창 투명도(창 아래 막대) · save = 손을 뗌
+            W[NAV].set_alpha(d.get('v') or 1.0)
+            if d.get('save'):
+                W[NAV].save_alpha()
+        elif t == 'navdrag' and win.key == '/map' and NAV in W:
+            user32.ReleaseCapture()
+            user32.SendMessageW(hwnd_of(W[NAV].form), WM_NCLBUTTONDOWN, HTCAPTION, 0)
+            W[NAV].remember()
+            save_cfg(cfg)
         elif t == 'open':
             open_page(str(d.get('key') or d.get('href') or ''), str(d.get('href') or ''), str(d.get('label') or ''))
         elif t == 'ext':
@@ -1319,6 +1438,9 @@ def run_ui():
             win.close()
         elif t == 'remote':   # 외부 기기 연결 (트래커 화면) — 엔진에 전달
             ctl('remote_new') if d.get('new') else ctl('remote', on=bool(d.get('on')))
+        elif t == 'special':   # SPECIAL 키보 알림 켜기 · 끄기 (설정 창)
+            set_special(bool(d.get('v')))
+            push_state()
         elif t == 'diag':     # 로그 수집 동의 · 로그 생성
             if d.get('a') == 'consent':
                 set_consent(bool(d.get('v')))
@@ -1473,6 +1595,8 @@ def run_ui():
             v = win.pair
         elif name == 'pgOvDt' and win.key in ('/map', '/map:view', DT) and '/map' in W:   # 댓글 · 사진 → 별도 창 (처음 쓸 때 만듦)
             v = W.get(DT) or OvWin(DT, '모험맵 · 댓글 · 사진', None, dt_rect(), map_view=True)
+        elif name == 'pgOvNav' and win.key == '/map':   # 파밍 루트 방향 안내 → 게임 화면 위 작은 띠 창
+            v = W.get(NAV) or OvWin(NAV, '', None, nav_rect(), bar=False, map_view=True)
         if v is not None:
             if v.wv.CoreWebView2 is not None:
                 a.NewWindow = v.wv.CoreWebView2
