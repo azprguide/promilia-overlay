@@ -26,6 +26,10 @@
 실행 인수: --site <주소>(시험: http://127.0.0.1:8791) · --debug(개발자 도구 · 원격 디버깅 9333)
 """
 import os
+# 12-21 사용자 지시(램 줄이기): numpy 의 계산 라이브러리(OpenBLAS)가 코어 수만큼 스레드 · 버퍼를 잡아 약 480MB 를 예약함 → 1개로(엔진은 FFT · 작은 계산만 써서 속도 차이 없음)
+# numpy 를 불러오기 전에 정해야 함 · 엔진(--engine)도 이 exe 라 같이 적용
+for _k in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
+    os.environ.setdefault(_k, '1')
 import sys
 import json
 import re
@@ -39,7 +43,7 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urlparse
 
-VER = '1.1.6'   # 12-21 1.1.6(사용자 지시 「1.1.6으로 빌드」): SPECIAL 감지 기준 변경(글자 알림 뺌 · 아이콘 + 거리 숫자 + 3연속) · 그 앞 → 12-20 1.1.5(사용자 지시): SPECIAL 키보 감지(이미지 엔진 special.py · 화면 가운데 안내 + 알림음) · 파밍 루트 방향 안내 창(pgOvNav · 게임 화면 위 작은 띠 · 위 막대 없음 · 끌어서 옮김 · 초점 안 뺏음) · 1.1.4 는 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.4(사용자 지시): 관측 기록 이미지 방식 — 쪽 번호 「7/34」 를 숫자 모양으로 읽어 번호 자리에 놓음(pagenum.py) · 게임 화면 위 안내 띠 「신규 +N건 · 총 N건」(toast.py) · 다시 읽으면 틀린 순서 고쳐짐 · 인식 범위 맞추기(gcalib) · 1.1.3 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
+VER = '1.1.7'   # 12-27 1.1.7(사용자 지시): 상자 자동 체크(Beta · chest.py · 두 엔진 공용) · 12-26 1.1.7(사용자 지시): 근처 항목 창(pgOvNear · 내 위치 50m 안 미발견 항목 · 클릭 통과를 켜도 눌림 · 단축키 기본 Z) · 1.1.6 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 그 앞 → 12-21 1.1.6(사용자 지시 「1.1.6으로 빌드」): SPECIAL 감지 기준 변경(글자 알림 뺌 · 아이콘 + 거리 숫자 + 3연속) · 그 앞 → 12-20 1.1.5(사용자 지시): SPECIAL 키보 감지(이미지 엔진 special.py · 화면 가운데 안내 + 알림음) · 파밍 루트 방향 안내 창(pgOvNav · 게임 화면 위 작은 띠 · 위 막대 없음 · 끌어서 옮김 · 초점 안 뺏음) · 1.1.4 는 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.4(사용자 지시): 관측 기록 이미지 방식 — 쪽 번호 「7/34」 를 숫자 모양으로 읽어 번호 자리에 놓음(pagenum.py) · 게임 화면 위 안내 띠 「신규 +N건 · 총 N건」(toast.py) · 다시 읽으면 틀린 순서 고쳐짐 · 인식 범위 맞추기(gcalib) · 1.1.3 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
 # 이전: 12-18 1.1.1(사용자 지시): 이미지 트래커가 게임 창만 캡처(Windows.Graphics.Capture · promilia-tracker2\capture.py) — 오버레이 툴바 등이 미니맵을 덮어도 인식 · 1.1.0 은 dist 폴더 덮어쓰지 않음
 # 이전: 12-18 1.1.0(사용자 지시): 메모리 방식 트래커(관리자 권한 · 게임 메모리 읽기) 삭제 — 이미지 방식만 · 사이트는 1.1.0 미만을 필수 업데이트로 막음 · 1.0.0~1.0.5 는 dist 폴더 덮어쓰지 않음
 NAME = '프로밀리아 모험맵 오버레이'
@@ -66,7 +70,7 @@ CFG_PATH = os.path.join(DATA, 'settings.json')
 LOG_PATH = os.path.join(DATA, 'overlay.log')
 
 DEF_CFG = dict(wins={}, alpha={}, bar_pos=None, click_through=False, diag='',   # diag = 로그 수집 동의 'yes' · 'no' (기존 트래커와 같은 동의 · 엔진 설정에도 같이 적음)      # wins = 창 자리 { 키: [x, y, w, h] } · alpha = 창 투명도 { 키: 0.2~1 }
-               hk_toggle='Ctrl+Shift+M', hk_click='Ctrl+Shift+L')        # 단축키: 오버레이 창 모두 숨기기 · 보이기 / 클릭 통과
+               hk_toggle='Ctrl+Shift+M', hk_click='Ctrl+Shift+L', hk_near='Z')        # 단축키: 오버레이 창 모두 숨기기 · 보이기 / 클릭 통과 / 가장 가까운 근처 항목 발견 처리(12-26)
 C = dict(bg=(11, 11, 13), bar=(19, 19, 23), hov=(40, 40, 48), line=(42, 42, 49), tx=(241, 238, 230), tx2=(162, 159, 151),
          gold=(217, 181, 106), danger=(140, 35, 35))
 
@@ -114,6 +118,11 @@ user32.SetWindowLongPtrW.argtypes = (wintypes.HWND, ctypes.c_int, LONG_PTR)
 user32.SetLayeredWindowAttributes.argtypes = (wintypes.HWND, wintypes.COLORREF, wintypes.BYTE, wintypes.DWORD)
 user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT)
 user32.GetForegroundWindow.restype = wintypes.HWND
+user32.FindWindowW.restype = wintypes.HWND
+user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
+user32.SetTimer.restype = ctypes.c_size_t
+user32.SetTimer.argtypes = (wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p)
+user32.KillTimer.argtypes = (wintypes.HWND, ctypes.c_size_t)
 user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
 user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
 user32.IsIconic.argtypes = (wintypes.HWND,)
@@ -140,9 +149,9 @@ GWL_EXSTYLE = -20
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_NOACTIVATE = 0x80000, 0x20, 0x08000000
 LWA_ALPHA = 2
 HWND_TOPMOST, HWND_TOP = wintypes.HWND(-1), wintypes.HWND(0)
-SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW = 1, 2, 0x10, 0x40
+SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SWP_HIDEWINDOW = 1, 2, 0x10, 0x40, 0x80
 SW_SHOWNOACTIVATE, SW_RESTORE = 4, 9
-WM_NCLBUTTONDOWN, HTCAPTION, WM_HOTKEY, WM_QUIT, WM_APP = 0xA1, 2, 0x312, 0x12, 0x8000
+WM_NCLBUTTONDOWN, HTCAPTION, WM_HOTKEY, WM_QUIT, WM_APP, WM_TIMER = 0xA1, 2, 0x312, 0x12, 0x8000, 0x113
 MOD = {'alt': 1, 'ctrl': 2, 'control': 2, 'shift': 4, 'win': 8}
 MOD_NOREPEAT = 0x4000
 SYNCHRONIZE = 0x00100000
@@ -313,8 +322,11 @@ def mem_special(T, elog):
                 st = special.status(); diag.log('special', alerts=st['alerts'], ms=st['ms'], dir=(d[1] if d else ''), at=st['at'], score=st['score'], num=st['num'], win=r[2:])
             except Exception:
                 pass
-        special.start(S, None, rect, capture.grab_once, notify, lambda: bool((getattr(getattr(T, 'St', None), 'cfg', None) or {}).get('special', False)))
+        special.start(S, None, rect, capture.grab_once, notify, lambda: bool((getattr(getattr(T, 'St', None), 'cfg', None) or {}).get('special', False)),
+                      lambda: (lambda t: (t.pos[0], t.pos[2], getattr(t, 'city', None)) if t and getattr(t, 'pos', None) else None)(getattr(T, 'St', None)))   # 12-21: 내 위치(같은 근처 다시 알림 막기)
         elog('SPECIAL 키보 감지 시작(메모리 방식)')
+        import chest                                             # 12-27 상자 자동 체크: 화면 감지는 이미지 엔진 것을 그대로 (위치만 메모리)
+        chest.start(S, rect, capture.grab_hot); T.CHEST = chest
     except Exception:
         elog('SPECIAL 키보 감지 켜기 실패', traceback.format_exc())
 
@@ -375,6 +387,8 @@ def engine_ctl(T, eng_dir, elog):
                             import special, capture, toast
                             snap['special'] = dict(special.status(), cfg=bool(St.cfg.get('special', False)), shots=len(diag.S.get('shots') or []), shot_err=diag.S.get('shot_err', ''), thread=bool(special._S.get('thread')), toast_dead=bool(toast._S.get('dead')))
                             snap['capture'] = capture.status()
+                            import chest
+                            snap['chest'] = chest.status()       # 12-27 상자 자동 체크
                         except Exception as e:
                             snap['special'] = f'{type(e).__name__}: {e}'
                         with open(os.path.join(dd, '엔진상태.json'), 'w', encoding='utf-8') as f:
@@ -584,10 +598,12 @@ def run_ui():
     ico_path = os.path.join(BASE, 'assets', 'overlay.ico')
     app_icon = Icon(ico_path) if os.path.exists(ico_path) else None
     st = dict(click=bool(cfg.get('click_through')), env=None, quitting=False, started=False, hk_ok={}, hk_tid=None, hk_pause=False,
-              all_hidden=False, hidden_keys=[], n_pages=0)
+              all_hidden=False, hidden_keys=[], n_pages=0, near_want=False, near_top=None, near_on=False)
     W = {}   # 열린 창: 키 → OvWin  (bar · start · acct · set · /map · /map:view · /map:dt · 페이지 주소)
     DT = '/map:dt'   # 12-16 모험맵 댓글 · 사진 창(사이트 보기 방식 「따로 된 창」 · pgOvDt) — X 는 숨기기만(다음에 항목을 누르면 다시 씀) · 모험맵을 닫을 때 같이 닫음
     NAV = '/map:nav'   # 12-20 파밍 루트 방향 안내 창(pgOvNav) — 위 막대 없는 작은 띠 · 페이지가 크기를 알려 줌(navsize) · 안내가 끝나면 페이지가 닫음 · 모험맵을 닫을 때 같이 닫음
+    NEAR = '/map:near'   # 12-26 근처 항목 창(pgOvNear) — 위 막대 없는 작은 목록 · 클릭 통과를 켜도 눌림 · 크기(nearsize)와 보이기(nearwin · 근처에 항목이 없으면 숨김)는 페이지가 알려 줌 · 모험맵을 닫을 때 같이 닫음
+    BAND = (NAV, NEAR)   # 게임 위에 떠 있는 띠 창
     NO_CT = ('bar', 'start', 'acct', 'set')   # 클릭 통과를 걸지 않는 창
     tip = WF.ToolTip()
     # 문서가 막 만들어진 때는 <html> 이 아직 없음 → 생기는 즉시 pg-embed (첫 화면 전에 · 사이트 탑바 · 바닥 숨김 = theme.css · 사이트 common.js 도 UA 로 한 번 더)
@@ -637,7 +653,7 @@ def run_ui():
             self.icon, self.iconized = None, False   # 모험맵 한쪽을 접었을 때의 작은 아이콘 창
             self.closing = False
             self.pending = None          # 지도 창: 팝업을 받을 준비가 되면 할 일
-            self.alpha = float(cfg['alpha'].get(key, 0.94 if key == NAV else alpha)) if (bar or key in ('bar', NAV)) else 1.0   # 툴바도 투명도(툴바 아래 막대 · 12-13)
+            self.alpha = float(cfg['alpha'].get(key, 0.94 if key in BAND else alpha)) if (bar or key in ('bar',) + BAND) else 1.0   # 툴바도 투명도(툴바 아래 막대 · 12-13)
             self.alpha = min(1.0, max(0.2, self.alpha))
             f = self.form = WF.Form()
             f.Text = ''
@@ -662,7 +678,7 @@ def run_ui():
                 self._make_bar(title)
             f.FormClosing += self._closing
             f.ResizeEnd += lambda _s, _e: (self.remember(), save_cfg(cfg))
-            bc = C['gold'] if key == NAV else C['line']   # 방향 안내 창은 금색 테두리(띠 자체에는 테두리 없음)
+            bc = C['gold'] if key in BAND else C['line']   # 방향 안내 창은 금색 테두리(띠 자체에는 테두리 없음)
             f.Shown += lambda _s, _e: (dwm(f, 20, 1), dwm(f, 34, bc[0] | (bc[1] << 8) | (bc[2] << 16)), dwm(f, 33, 2), self.apply_style())
             wv.CoreWebView2InitializationCompleted += self._ready
             if st['env'] is not None:
@@ -781,10 +797,10 @@ def run_ui():
                 user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_LAYERED)
                 user32.SetLayeredWindowAttributes(hw, 0, int(round(self.alpha * 255)), LWA_ALPHA)   # 툴바 아래 투명도 막대(12-13)
                 return
-            if f.IsHandleCreated and self.key == NAV:   # 방향 안내 띠: 눌러도 활성화되지 않음(게임 초점 유지) · 살짝 비침 · 클릭 통과를 켜면 같이 통과
+            if f.IsHandleCreated and self.key in BAND:   # 근처 항목 창은 클릭 통과를 켜도 그대로 눌림(12-26 사용자 지시) · 방향 안내 띠: 눌러도 활성화되지 않음(게임 초점 유지) · 살짝 비침 · 클릭 통과를 켜면 같이 통과
                 hw = hwnd_of(f)
                 ex = user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_LAYERED
-                ex = (ex | WS_EX_TRANSPARENT) if st['click'] else (ex & ~WS_EX_TRANSPARENT)
+                ex = (ex | WS_EX_TRANSPARENT) if st['click'] and self.key == NAV else (ex & ~WS_EX_TRANSPARENT)
                 user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, ex)
                 user32.SetLayeredWindowAttributes(hw, 0, int(round(self.alpha * 255)), LWA_ALPHA)   # 안내 창 아래 투명도 막대(12-20)
                 return
@@ -937,6 +953,10 @@ def run_ui():
                 W[DT].close(True)
             if self.key == '/map' and NAV in W:
                 W[NAV].close()
+            if self.key == '/map' and NEAR in W:
+                W[NEAR].close()
+            if self.key == NEAR:
+                st['near_want'] = st['near_on'] = False
             if self.key == 'start' and not st['started']:
                 return quit_app()
             push_state()
@@ -1074,6 +1094,32 @@ def run_ui():
         x = f.Left + f.Width // 2 - w // 2
         f.SetBounds(x, f.Top, w, h)
 
+    def near_rect():   # 근처 항목 창: 게임 미니맵(왼쪽 위) 바로 아래(옮긴 자리가 있으면 거기)
+        wa = wa_()
+        return saved(NEAR, Rectangle(wa.Left + px(24), wa.Top + px(236), px(290), px(120)))
+
+    def near_size(w, h):   # 왼쪽 위 모서리는 그대로 · 줄이 늘어 화면 아래로 넘칠 때만 잠깐 올림
+        n = W.get(NEAR)
+        if n is None:
+            return
+        f = n.form
+        wa = WF.Screen.FromControl(f).WorkingArea
+        if st['near_top'] is None:
+            st['near_top'] = f.Top
+        w, h = max(px(160), min(int(w), px(480))), max(px(40), min(int(h), px(480)))
+        y = max(wa.Top, min(st['near_top'], wa.Bottom - h))
+        if abs(w - f.Width) < 2 and abs(h - f.Height) < 2 and y == f.Top:
+            return
+        f.SetBounds(f.Left, y, w, h)
+
+    def near_sync():   # 게임 초점을 뺏지 않게 Show/Hide 대신 SetWindowPos
+        n = W.get(NEAR)
+        on = bool(n is not None and st['near_want'] and not (st['all_hidden'] and not any(w.form.Visible for w in content_wins())))   # 모두 숨긴 뒤 다른 창을 따로 열면 같이 보임
+        if n is not None and n.form.IsHandleCreated:
+            if on != bool(user32.IsWindowVisible(wintypes.HWND(hwnd_of(n.form)))):
+                user32.SetWindowPos(hwnd_of(n.form), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | (SWP_SHOWWINDOW if on else SWP_HIDEWINDOW))
+        st['near_on'] = on
+
     def bar_rect():
         wa = wa_()
         v = cfg.get('bar_pos')
@@ -1147,19 +1193,19 @@ def run_ui():
 
     # ── 모든 창 숨기기 · 보이기 · 클릭 통과 ──
     def content_wins():
-        return [w for k, w in W.items() if k != 'bar']
+        return [w for k, w in W.items() if k not in ('bar', NEAR)]
 
     def toggle_all():   # 모험맵 한쪽 아이콘도 같이 숨기고 · 다시 보일 때는 아이콘 그대로
         vis = [w for w in content_wins() if w.form.Visible or (w.iconized and w.icon is not None and w.icon.Visible)]
-        if vis:
-            st['hidden_keys'] = [w.key for w in vis]
+        if vis or st['near_on']:
+            st['hidden_keys'] = [w.key for w in vis] + ([NEAR] if st['near_on'] else [])
             for w in vis:
                 (w.icon if w.iconized else w.form).Hide()
             st['all_hidden'] = True
         else:
             for k in (st['hidden_keys'] or [w.key for w in content_wins()]):
                 w = W.get(k)
-                if w is None:
+                if w is None or k == NEAR:
                     continue
                 if w.iconized and w.icon is not None:
                     w.icon.Show()
@@ -1168,6 +1214,7 @@ def run_ui():
                     w.show(False)
             st['all_hidden'] = False
             st['hidden_keys'] = []
+        near_sync()
         push_state()
 
     def set_click(on):
@@ -1189,6 +1236,10 @@ def run_ui():
         for k, w in list(W.items()):
             if k == 'bar':
                 continue
+            if k == NEAR:
+                r = near_rect()
+                w.form.Location, st['near_top'] = Point(r.X, r.Y), r.Y
+                continue
             w.form.WindowState = WF.FormWindowState.Normal
             w.form.Bounds = pr if k == '/map' else vr if k == '/map:view' else dt_rect() if k == DT else Rectangle(nav_rect().X, nav_rect().Y, w.form.Width, w.form.Height) if k == NAV else center(440, 760 if k == 'start' else 640) if k in ('start', 'acct', 'set') else cascade(*PAGE_WH.get(k, (880, 900)))
 
@@ -1196,18 +1247,19 @@ def run_ui():
     def state():
         wins = {}
         for k, w in W.items():
-            if k in ('bar', 'start', 'acct', 'set', '/map:view', DT, NAV):
+            if k in ('bar', 'start', 'acct', 'set', '/map:view', DT, NAV, NEAR):
                 continue
             vis = w.form.Visible or (k == '/map' and w.pair is not None and w.pair.form.Visible)   # 모험맵은 두 창 중 하나라도 보이면 '보임'
             wins[k] = 'vis' if vis else 'hid'
-        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, gclr=1, spf=1, sp=bool(cfg.get('special', False)), navA=float(cfg['alpha'].get(NAV, 0.94)), wins=wins, click=st['click'], allHidden=st['all_hidden'],
-                    hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or ''}, hkOk=dict(st['hk_ok']),
+        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, gclr=1, spf=1, sp=bool(cfg.get('special', False)), navA=float(cfg['alpha'].get(NAV, 0.94)), near=2, chest=1, nearA=float(cfg['alpha'].get(NEAR, 0.94)), wins=wins, click=st['click'], allHidden=st['all_hidden'],
+                    hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or '', 'near': cfg.get('hk_near') or ''}, hkOk=dict(st['hk_ok']),
                     eng=eng.state, engKind=eng.kind, admin=is_admin(), diag=diag_state(), barAlpha=(W['bar'].alpha if 'bar' in W else 1.0),
                     rm=(st['ctl'] if eng_live() and st['ctl'] else None))   # rm = 외부 기기 연결 상태(이 오버레이가 켠 엔진이 돌 때만)
 
     def push_state():
         if st['quitting']:
             return
+        near_sync()
         s = state()
         for w in list(W.values()):
             if not w.map_view:
@@ -1418,7 +1470,9 @@ def run_ui():
             if win.key == 'bar':
                 cfg['bar_pos'] = [win.form.Left, win.form.Top]
                 save_cfg(cfg)
-            elif win.key == NAV:
+            elif win.key in BAND:
+                if win.key == NEAR:
+                    st['near_top'] = win.form.Top
                 win.remember()
                 save_cfg(cfg)
         elif t == 'navsize' and win.key in (NAV, '/map'):   # 안내 창이 직접 못 보내면 필터 창을 거쳐 옴
@@ -1431,6 +1485,21 @@ def run_ui():
             user32.ReleaseCapture()
             user32.SendMessageW(hwnd_of(W[NAV].form), WM_NCLBUTTONDOWN, HTCAPTION, 0)
             W[NAV].remember()
+            save_cfg(cfg)
+        elif t == 'nearwin' and win.key in (NEAR, '/map'):   # 근처 항목이 있음 · 없음
+            st['near_want'] = bool(d.get('v'))
+            near_sync()
+        elif t == 'nearsize' and win.key in (NEAR, '/map'):
+            near_size(d.get('w') or 0, d.get('h') or 0)
+        elif t == 'nearalpha' and win.key in (NEAR, '/map') and NEAR in W:
+            W[NEAR].set_alpha(d.get('v') or 1.0)
+            if d.get('save'):
+                W[NEAR].save_alpha()
+        elif t == 'neardrag' and win.key == '/map' and NEAR in W:
+            user32.ReleaseCapture()
+            user32.SendMessageW(hwnd_of(W[NEAR].form), WM_NCLBUTTONDOWN, HTCAPTION, 0)
+            st['near_top'] = W[NEAR].form.Top
+            W[NEAR].remember()
             save_cfg(cfg)
         elif t == 'open':
             open_page(str(d.get('key') or d.get('href') or ''), str(d.get('href') or ''), str(d.get('label') or ''))
@@ -1500,7 +1569,7 @@ def run_ui():
                     w.form.Hide()
         elif t == 'notice':   # 화면 가운데 위 알림 (12-16 · 트래커 연결 실패)
             show_notice(str(d.get('title') or '')[:80], str(d.get('body') or '')[:400])
-        elif t == 'hk' and d.get('k') in ('toggle', 'click'):
+        elif t == 'hk' and d.get('k') in ('toggle', 'click', 'near'):
             v = str(d.get('v') or '')
             cfg['hk_' + d['k']] = v if (not v or parse_hotkey(v)) else cfg.get('hk_' + d['k'])
             save_cfg(cfg)
@@ -1615,11 +1684,18 @@ def run_ui():
             v = W.get(DT) or OvWin(DT, '모험맵 · 댓글 · 사진', None, dt_rect(), map_view=True)
         elif name == 'pgOvNav' and win.key == '/map':   # 파밍 루트 방향 안내 → 게임 화면 위 작은 띠 창
             v = W.get(NAV) or OvWin(NAV, '', None, nav_rect(), bar=False, map_view=True)
+        elif name == 'pgOvNear' and win.key == '/map':   # 근처 항목 → 게임 화면 위 작은 목록 창
+            v = W.get(NEAR)
+            if v is None:
+                r = near_rect()
+                st['near_top'] = r.Y
+                v = OvWin(NEAR, '', None, r, bar=False, map_view=True)
+            st['near_want'] = True
         if v is not None:
             if v.wv.CoreWebView2 is not None:
                 a.NewWindow = v.wv.CoreWebView2
                 a.Handled = True
-                v.show(False)
+                near_sync() if v.key == NEAR and v.form.IsHandleCreated else v.show(False)
             else:
                 dfr = a.GetDeferral()
 
@@ -1629,7 +1705,12 @@ def run_ui():
                         a.Handled = True
                     finally:
                         dfr.Complete()
+                    fg = int(user32.GetForegroundWindow() or 0)
                     v.show(False)
+                    if v.key == NEAR:
+                        near_sync()
+                        if fg and int(user32.GetForegroundWindow() or 0) == hwnd_of(v.form):
+                            user32.SetForegroundWindow(wintypes.HWND(fg))
                 v.pending = attach
             return
         a.Handled = True   # 다른 새 창(target=_blank · 트래커 받기 등)은 평소 브라우저로
@@ -1692,13 +1773,42 @@ def run_ui():
 
     # ── 단축키 (게임이 앞에 있어도 · RegisterHotKey · 바꾸면 다시 등록) ──
     HK_ACTS = [('toggle', toggle_all), ('click', lambda: set_click(not st['click']))]
+    HK_NEAR = 9   # 가장 가까운 근처 항목 발견 처리(12-26 · 기본 Z) — 한 글자 키라 게임이 앞에 있고 근처 항목 창이 떠 있을 때만 등록하고 아니면 바로 풂
+
+    def near_key():
+        if '/map' in W and st['near_on']:
+            W['/map'].post({'t': 'near', 'key': 1})
 
     def hotkey_loop():
         st['hk_tid'] = kernel32.GetCurrentThreadId()
         msg = wintypes.MSG()
         user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
+        nk = {'on': False, 'bad': False}
+
+        def near_off():
+            if nk['on']:
+                user32.UnregisterHotKey(None, HK_NEAR)
+                nk['on'] = False
+
+        def near_reg():
+            hk = parse_hotkey(cfg.get('hk_near'))
+            want = False
+            if hk and st['near_on'] and not st['hk_pause'] and not nk['bad']:
+                g = int(user32.FindWindowW(None, 'AzurPromilia') or 0)
+                want = bool(g) and g == int(user32.GetForegroundWindow() or 0)
+            if not want:
+                return near_off()
+            if not nk['on']:
+                nk['on'] = bool(user32.RegisterHotKey(None, HK_NEAR, hk[0] | MOD_NOREPEAT, hk[1]))
+                if not nk['on']:
+                    nk['bad'] = True
+                    st['hk_ok']['near'] = False
+                    log('단축키 등록 실패(다른 프로그램이 사용 중일 수 있음)', cfg.get('hk_near'))
+                    invoke(push_state)
 
         def register():
+            near_off()
+            nk['bad'] = False
             for i in range(len(HK_ACTS)):
                 user32.UnregisterHotKey(None, i + 1)
             st['hk_ok'] = {}
@@ -1712,11 +1822,18 @@ def run_ui():
                             log('단축키 등록 실패(다른 프로그램이 사용 중일 수 있음)', cfg.get('hk_' + k))
             invoke(push_state)
         register()
+        tm = user32.SetTimer(None, 0, 200, None)
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             if msg.message == WM_HOTKEY and 1 <= msg.wParam <= len(HK_ACTS):
                 invoke(HK_ACTS[msg.wParam - 1][1])
+            elif msg.message == WM_HOTKEY and msg.wParam == HK_NEAR:
+                invoke(near_key)
+            elif msg.message == WM_TIMER:
+                near_reg()
             elif msg.message == WM_APP + 1:
                 register()
+        user32.KillTimer(None, tm)
+        near_off()
         for i in range(len(HK_ACTS)):
             user32.UnregisterHotKey(None, i + 1)
 
