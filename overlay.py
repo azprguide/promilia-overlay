@@ -16,7 +16,8 @@
 - 클릭 통과(툴바 · 설정 · 단축키): 페이지 · 모험맵 창을 눌러도 아래 게임이 눌림 (툴바 · 시작 · 설정 · 계정 창은 그대로)
 - 사이트 쪽 코드: promilia-guide/ov.html · assets/ov.js|css · map-page.js 「오버레이 프로그램」 묶음 · common.js PG_EMBED · theme.css html.pg-embed
 
-내 위치(트래커) 엔진: 이 exe 를 `--engine mem|img` 로 한 번 더 켜서 기존 트래커(promilia-tracker · promilia-tracker2)의 main() 을 화면 없이(--nogui) 돌림
+내 위치(트래커) 엔진: 이 exe 를 `--engine mem|img` 로 한 번 더 켜서 트래커(engine\\tracker.py 메모리 · engine\\tracker2.py 이미지)의 main() 을 화면 없이(--nogui) 돌림
+- 12-31 사용자 지시: 예전 트래커 폴더 세 개(promilia-tracker · -tracker2 · -tracker-common)는 없앰 → 엔진 소스는 engine\\ 하나 · `--engine sp` = SPECIAL 키보 감지만(위치 · 웹소켓 없음 · 트래커가 꺼져 있을 때)
 - 같은 웹소켓 ws://127.0.0.1:46822 → 사이트 「내 위치」가 그대로 붙음 · 메모리 = 게임이 관리자 권한이라 고를 때만 관리자 권한(UAC)으로 켬
 - 엔진 설정 · 지도 자료 · 진단 로그는 %LOCALAPPDATA%\\PromiliaOverlay\\engine-<mem|img>\\ · 오버레이가 꺼지면 엔진도 꺼짐(부모 프로세스 · 끄기 이벤트 감시)
 - 이미 따로 켠 트래커가 포트를 쓰고 있으면 그 트래커에 붙음(external) · 화면 공유 = 사이트 방식 그대로
@@ -43,10 +44,11 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urlparse
 
-VER = '1.1.7'   # 12-27 1.1.7(사용자 지시): 상자 자동 체크(Beta · chest.py · 두 엔진 공용) · 12-26 1.1.7(사용자 지시): 근처 항목 창(pgOvNear · 내 위치 50m 안 미발견 항목 · 클릭 통과를 켜도 눌림 · 단축키 기본 Z) · 1.1.6 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 그 앞 → 12-21 1.1.6(사용자 지시 「1.1.6으로 빌드」): SPECIAL 감지 기준 변경(글자 알림 뺌 · 아이콘 + 거리 숫자 + 3연속) · 그 앞 → 12-20 1.1.5(사용자 지시): SPECIAL 키보 감지(이미지 엔진 special.py · 화면 가운데 안내 + 알림음) · 파밍 루트 방향 안내 창(pgOvNav · 게임 화면 위 작은 띠 · 위 막대 없음 · 끌어서 옮김 · 초점 안 뺏음) · 1.1.4 는 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.4(사용자 지시): 관측 기록 이미지 방식 — 쪽 번호 「7/34」 를 숫자 모양으로 읽어 번호 자리에 놓음(pagenum.py) · 게임 화면 위 안내 띠 「신규 +N건 · 총 N건」(toast.py) · 다시 읽으면 틀린 순서 고쳐짐 · 인식 범위 맞추기(gcalib) · 1.1.3 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
-# 이전: 12-18 1.1.1(사용자 지시): 이미지 트래커가 게임 창만 캡처(Windows.Graphics.Capture · promilia-tracker2\capture.py) — 오버레이 툴바 등이 미니맵을 덮어도 인식 · 1.1.0 은 dist 폴더 덮어쓰지 않음
+VER = '1.1.9'   # 12-31(사용자 지시): SPECIAL 키보 알림을 트래커 없이도(--engine sp · 「트래커 연결 시에만 작동」) · 트래커 자동 실행 · 트래커 소스를 engine\ 으로 통합
+# 이전 1.1.8: 12-29 다시 빌드(사용자 지시 「다시 빌드」 · 첫 빌드 b8a7b480 은 GitHub 에 안 올라감): 진귀한 키보 알림 · 12-29(사용자 지시 「1.1.8 빌드」): 창마다 잠금 · 투명도 막대 Sparkle · 게임 실행 시 자동 실행(--wait) · 게임 종료 시 자동 종료 · SPECIAL 알림 등 설정이 껐다 켜면 사라지던 것 · Alt+Tab 목록에 창이 나오던 것 · 1.1.7 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 그 앞 → 12-27 다시 빌드(사용자 지시 「1.1.7로 빌드해」): 게임 중 단축키(단축키만 받는 관리자 권한 도우미 --keys) · 근처 항목 단축키 기본 4 · 이름 「프로밀리아 오버레이」 · 12-27 첫 빌드 963d06df 도 1.1.7 로 배포됐음(구분 = state.hka) · 12-27 1.1.7(사용자 지시): 상자 자동 체크(Beta · chest.py · 두 엔진 공용) · 12-26 1.1.7(사용자 지시): 근처 항목 창(pgOvNear · 내 위치 50m 안 미발견 항목 · 클릭 통과를 켜도 눌림 · 단축키 기본 Z) · 1.1.6 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 그 앞 → 12-21 1.1.6(사용자 지시 「1.1.6으로 빌드」): SPECIAL 감지 기준 변경(글자 알림 뺌 · 아이콘 + 거리 숫자 + 3연속) · 그 앞 → 12-20 1.1.5(사용자 지시): SPECIAL 키보 감지(이미지 엔진 special.py · 화면 가운데 안내 + 알림음) · 파밍 루트 방향 안내 창(pgOvNav · 게임 화면 위 작은 띠 · 위 막대 없음 · 끌어서 옮김 · 초점 안 뺏음) · 1.1.4 는 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.4(사용자 지시): 관측 기록 이미지 방식 — 쪽 번호 「7/34」 를 숫자 모양으로 읽어 번호 자리에 놓음(pagenum.py) · 게임 화면 위 안내 띠 「신규 +N건 · 총 N건」(toast.py) · 다시 읽으면 틀린 순서 고쳐짐 · 인식 범위 맞추기(gcalib) · 1.1.3 은 GitHub 배포됨(dist 폴더 덮어쓰지 않음) · 이전: 12-20 1.1.3(사용자 지시): 이미지 엔진 바다 인식 — 미니맵이 물빛뿐이면 마지막 위치 근처만 낮은 기준으로 찾고, 못 찾으면 마지막 위치를 추정으로 유지(최대 90초 · locator.py SEA_*) · 이전: 12-19 1.1.2(사용자 지시): 메모리 방식 다시 넣음 — 사이트가 「이용 시 주의사항」 동의(「동의합니다」 입력) 뒤에만 켜고, 켤 때만 관리자 권한(실행 파일 자체는 관리자 권한 없음) · 메모리 로그 수집 범위 복구 · state.mem=1
+# 이전: 12-18 1.1.1(사용자 지시): 이미지 트래커가 게임 창만 캡처(Windows.Graphics.Capture · engine\capture.py) — 오버레이 툴바 등이 미니맵을 덮어도 인식 · 1.1.0 은 dist 폴더 덮어쓰지 않음
 # 이전: 12-18 1.1.0(사용자 지시): 메모리 방식 트래커(관리자 권한 · 게임 메모리 읽기) 삭제 — 이미지 방식만 · 사이트는 1.1.0 미만을 필수 업데이트로 막음 · 1.0.0~1.0.5 는 dist 폴더 덮어쓰지 않음
-NAME = '프로밀리아 모험맵 오버레이'
+NAME = '프로밀리아 오버레이'
 
 
 def _arg(name):
@@ -62,7 +64,7 @@ DEBUG = '--debug' in sys.argv
 PORT = 46822
 FROZEN = getattr(sys, 'frozen', False)
 BASE = getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # 개발: AI Code\azprguide.xyz (트래커 소스 폴더들)
+ENGINE_SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'engine')   # 개발: 트래커 엔진 소스 (exe 에는 함께 들어 있음)
 PROFILE = ''.join(c for c in _arg('--profile') if c.isalnum())[:20]   # 시험: 따로 도는 오버레이(자료 폴더 · 한 번만 실행 이름이 따로) — 켜 둔 오버레이를 건드리지 않고 확인
 DATA = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'PromiliaOverlay' + ('-' + PROFILE if PROFILE else ''))
 os.makedirs(DATA, exist_ok=True)
@@ -70,7 +72,11 @@ CFG_PATH = os.path.join(DATA, 'settings.json')
 LOG_PATH = os.path.join(DATA, 'overlay.log')
 
 DEF_CFG = dict(wins={}, alpha={}, bar_pos=None, click_through=False, diag='',   # diag = 로그 수집 동의 'yes' · 'no' (기존 트래커와 같은 동의 · 엔진 설정에도 같이 적음)      # wins = 창 자리 { 키: [x, y, w, h] } · alpha = 창 투명도 { 키: 0.2~1 }
-               hk_toggle='Ctrl+Shift+M', hk_click='Ctrl+Shift+L', hk_near='Z')        # 단축키: 오버레이 창 모두 숨기기 · 보이기 / 클릭 통과 / 가장 가까운 근처 항목 발견 처리(12-26)
+               hk_toggle='Ctrl+Shift+M', hk_click='Ctrl+Shift+L', hk_near='4', hk_adm=False,
+               # 12-29 사용자 제보 「SPECIAL 알림을 켰는데 껐다 켜면 꺼져 있음」: load_cfg 는 여기 있는 항목만 되살리는데 아래 넷이 빠져 있어 저장해도 켤 때마다 사라졌음 → 새 설정은 꼭 여기에도 적을 것
+               special=None, diag_ver=None, icons={}, gacha_wh=0,
+               sp_trk=False, trk_auto=False, trk_kind='',   # 12-31: SPECIAL 알림을 트래커가 켜져 있을 때만 · 다음에 켤 때 트래커 자동 실행(그때 쓸 방식 mem · img)
+               locks={}, game_run=False, game_quit=False)        # 단축키: 오버레이 창 모두 숨기기 · 보이기 / 클릭 통과 / 가장 가까운 근처 항목 발견 처리(12-26)
 C = dict(bg=(11, 11, 13), bar=(19, 19, 23), hov=(40, 40, 48), line=(42, 42, 49), tx=(241, 238, 230), tx2=(162, 159, 151),
          gold=(217, 181, 106), danger=(140, 35, 35))
 
@@ -145,8 +151,15 @@ kernel32.WaitForMultipleObjects.argtypes = (wintypes.DWORD, ctypes.POINTER(winty
 kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
 kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
 
+class CURSORINFO(ctypes.Structure):
+    _fields_ = [('cbSize', wintypes.DWORD), ('flags', wintypes.DWORD), ('hCursor', wintypes.HANDLE), ('pt', wintypes.POINT)]
+
+
+user32.GetCursorInfo.argtypes = (ctypes.POINTER(CURSORINFO),)
+user32.GetCapture.restype = wintypes.HWND
 GWL_EXSTYLE = -20
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_NOACTIVATE = 0x80000, 0x20, 0x08000000
+WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = 0x80, 0x40000
 LWA_ALPHA = 2
 HWND_TOPMOST, HWND_TOP = wintypes.HWND(-1), wintypes.HWND(0)
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SWP_HIDEWINDOW = 1, 2, 0x10, 0x40, 0x80
@@ -254,11 +267,12 @@ def run_engine():
 
     ENG = {}   # 불러온 트래커 모듈 (watch 가 끝낼 때 씀)
     threading.Thread(target=watch, daemon=True).start()
-    if not FROZEN:   # 개발: 트래커 소스 폴더에서 불러옴 (공용 파일은 promilia-tracker-common 이 기준)
-        for d in ('promilia-tracker2' if kind == 'img' else 'promilia-tracker', 'promilia-tracker-common'):
-            sys.path.insert(0, os.path.join(ROOT, d))
+    if not FROZEN:   # 개발: 엔진 소스 폴더에서 불러옴
+        sys.path.insert(0, ENGINE_SRC)
     sys.argv = [sys.argv[0], '--nogui']
     try:
+        if kind == 'sp':
+            return run_special(eng_dir, elog)
         import importlib
         T = importlib.import_module('tracker' if kind == 'mem' else 'tracker2')
         T.HERE = eng_dir
@@ -279,12 +293,42 @@ def run_engine():
         os._exit(3)
 
 
-def mem_special(T, elog):
+def run_special(eng_dir, elog):
+    """12-31 사용자 지시 「SPECIAL 키보 알림은 트래커를 꺼도 사용 가능하도록」: 트래커 없이 감지만 돌리는 프로세스(--engine sp)
+    감지는 게임 창 그림만 보므로 내 위치 · 관리자 권한 · 웹소켓이 필요 없음. 켜고 끄기는 오버레이(SpWatch) · 트래커 엔진이 켜지면 그 엔진이 감지하므로 이 프로세스는 꺼짐(두 번 알리지 않게)"""
+    import types
+    import diag
+    path = os.path.join(eng_dir, SP_CFG)
+
+    class St:
+        cfg, game, quit = {}, 'on', False
+    try:
+        with open(path, encoding='utf-8') as f:
+            St.cfg = dict(json.load(f))
+    except (OSError, ValueError):
+        pass
+    St.cfg['special'] = True   # 켜 두었을 때만 이 프로세스가 돎
+
+    def save():
+        try:
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(St.cfg, f, ensure_ascii=False, indent=1)
+        except OSError as e:
+            elog('설정 저장 실패', e)
+    T = types.SimpleNamespace(St=St, save_cfg=save)
+    diag.init(St.cfg, eng_dir, VER, 'ocr')
+    elog('시작 sp', VER)
+    threading.Thread(target=engine_ctl, args=(T, eng_dir, elog), daemon=True).start()
+    mem_special(T, elog, solo=True)
+    while True:   # 끝내기는 run_engine 의 watch 가 함
+        time.sleep(60)
+
+
+def mem_special(T, elog, solo=False):
     """메모리 엔진 프로세스 안에서 이미지 엔진의 SPECIAL 키보 감지(special.py · capture.py · toast.py)를 돌림 — 위치는 메모리로 · 이 알림만 게임 화면 그림으로
+    solo = 트래커 없이 감지만(run_special): 내 위치를 몰라 「같은 근처 다시 알림 막기」는 시간 기준(special.QUIET)만 · 상자 자동 체크 없음
     켜고 끄기 = 엔진 설정 special(기본 켜짐 · engine_ctl 의 op special 이 바꿈)"""
     try:
-        if not FROZEN:
-            sys.path.append(os.path.join(ROOT, 'promilia-tracker2'))   # 맨 뒤에: 같은 이름 모듈은 메모리 트래커 · 공용 것이 먼저
         import special, toast, capture, diag
         from ctypes import wintypes as WT
         try:
@@ -312,19 +356,22 @@ def mem_special(T, elog):
         class S:   # special.start 가 보는 것만
             game, quit = 'on', False
 
-        def notify(r, d=None, mark=None, crop=None, img=None):
+        def notify(r, d=None, mark=None, crop=None, img=None, kind='sp'):   # kind 'rare' = 진귀한 키보(12-29 · 순간 화면은 남기지 않음)
             try:
-                diag.shot(img, d[1].replace(' ', '') if d else '')
+                if img is not None:
+                    diag.shot(img, d[1].replace(' ', '') if d else '')
             except Exception:
                 pass
-            ln, ar = special.dir_lines(d); toast.show(ln, 'sp', r, 8.0, at=0.4, arrow=None if mark else ar, mark=mark, thumb=crop); special.beep()
+            ln, ar = special.dir_lines(d, kind); toast.show(ln, kind, r, 8.0, at=0.4, arrow=None if mark else ar, mark=mark, thumb=crop); special.beep()
             try:
-                st = special.status(); diag.log('special', alerts=st['alerts'], ms=st['ms'], dir=(d[1] if d else ''), at=st['at'], score=st['score'], num=st['num'], win=r[2:])
+                st = special.status(); diag.log('special', what=kind, rare=st['rare'], alerts=st['alerts'], ms=st['ms'], dir=(d[1] if d else ''), at=st['at'], score=st['score'], num=st['num'], win=r[2:])
             except Exception:
                 pass
         special.start(S, None, rect, capture.grab_once, notify, lambda: bool((getattr(getattr(T, 'St', None), 'cfg', None) or {}).get('special', False)),
                       lambda: (lambda t: (t.pos[0], t.pos[2], getattr(t, 'city', None)) if t and getattr(t, 'pos', None) else None)(getattr(T, 'St', None)))   # 12-21: 내 위치(같은 근처 다시 알림 막기)
-        elog('SPECIAL 키보 감지 시작(메모리 방식)')
+        elog('SPECIAL 키보 감지 시작' + ('(트래커 없이)' if solo else '(메모리 방식)'))
+        if solo:
+            return
         import chest                                             # 12-27 상자 자동 체크: 화면 감지는 이미지 엔진 것을 그대로 (위치만 메모리)
         chest.start(S, rect, capture.grab_hot); T.CHEST = chest
     except Exception:
@@ -547,8 +594,349 @@ class Engine:
             self.kind, self.state = 'off', 'off'
 
 
+SP_CFG = 'special.json'   # engine-sp 폴더의 설정(로그 수집 동의만)
+
+
+class SpWatch:
+    """12-31: SPECIAL 키보 감지만 돌리는 프로세스(--engine sp) 하나를 켜고 끔 — sync(켤지) 를 계속 불러 줌"""
+
+    def __init__(self, cmd):
+        self.cmd, self.proc, self.ev, self.fails, self.n = cmd, None, None, [], 0
+
+    def live(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def sync(self, want):
+        if self.proc is not None and not self.live():   # 예상 밖으로 꺼짐 → 5분에 3번까지만 다시 켬
+            now = time.time()
+            self.fails = [t for t in self.fails if now - t < 300] + [now]
+            log('SPECIAL 감지 프로세스 끝남', self.proc.returncode)
+            self._clear()
+        if not want:
+            return self.stop()
+        if self.proc is not None or len([t for t in self.fails if time.time() - t < 300]) >= 3:
+            return
+        self.n += 1
+        name = f'Local\\PromiliaOverlay.sp.{os.getpid()}.{self.n}'
+        self.ev = kernel32.CreateEventW(None, True, False, name)
+        exe, args = self.cmd(['--engine', 'sp', '--parent', str(os.getpid()), '--stop', name] + (['--profile', PROFILE] if PROFILE else []))
+        try:
+            self.proc = subprocess.Popen([exe] + args, cwd=DATA, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)   # CREATE_NO_WINDOW
+            log('SPECIAL 감지 시작(트래커 없이)')
+        except OSError as e:
+            self.fails.append(time.time())
+            log('SPECIAL 감지 시작 실패', e)
+            self._clear()
+
+    def stop(self):
+        p = self.proc
+        if p is None:
+            return
+        if self.ev:
+            kernel32.SetEvent(self.ev)
+        try:
+            p.wait(3)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        log('SPECIAL 감지 끔')
+        self._clear()
+
+    def _clear(self):
+        if self.ev:
+            kernel32.CloseHandle(self.ev)
+        self.proc = self.ev = None
+
+
+# ── 게임 중 단축키 (12-27 사용자 지시) ───────────────────────
+# 확인한 원인: 게임이 관리자 권한이라 게임 창이 앞이면 일반 권한 프로그램에는 키보드 입력이 전혀 안 옴(RegisterHotKey 도) · 관리자 권한이면 옴
+# → 이 exe 를 `--keys` 로 한 번 더, 관리자 권한으로 켜서 단축키만 받음(화면 · 웹 · 게임 메모리에 손대지 않음). 오버레이 자체는 일반 권한 그대로
+#   오버레이 → 도우미: 공유 메모리 .in { hk, near, pause } · 도우미 → 오버레이: 공유 메모리 .out { ready, ok } + 이벤트 3개(toggle · click · near)
+KEY_NAMES = ('toggle', 'click', 'near')
+KEY_MAP = 4096
+
+
+def map_put(m, obj):
+    d = json.dumps(obj, ensure_ascii=False).encode('utf-8')
+    if len(d) < KEY_MAP - 1:
+        m[:len(d) + 1] = d + b'\0'
+
+
+def map_get(m):
+    try:
+        return json.loads(bytes(m[:]).split(b'\0', 1)[0].decode('utf-8'))
+    except Exception:   # 아직 비었거나 쓰는 중
+        return None
+
+
+def run_keys():
+    import mmap
+    base = _arg('--keys')
+    parent = kernel32.OpenProcess(SYNCHRONIZE, False, int(_arg('--parent') or 0))
+    stop = kernel32.OpenEventW(SYNCHRONIZE, False, base + '.stop')
+    evs = [kernel32.OpenEventW(0x0002, False, base + '.' + k) for k in KEY_NAMES]
+    if not parent or not stop or not all(evs):
+        return
+    mi, mo = mmap.mmap(-1, KEY_MAP, base + '.in'), mmap.mmap(-1, KEY_MAP, base + '.out')
+    on, ok, cur, sent = {}, {}, None, None   # on: 등록해 둔 것 { 번호: (mods, vk) } · ok: 등록 결과
+
+    def want(c):
+        w = {}
+        if not c or c.get('pause') or not c.get('go'):   # go = 오버레이가 자기 등록을 푼 뒤(같은 키는 두 곳에 등록할 수 없음)
+            return w
+        for i, k in enumerate(KEY_NAMES):
+            hk = parse_hotkey((c.get('hk') or {}).get(k))
+            if hk and k == 'near':   # 게임이 앞이고 근처 항목 창이 떠 있을 때만(그 밖에는 그 키를 그대로 쓰게)
+                g = int(user32.FindWindowW(None, 'AzurPromilia') or 0)
+                if not c.get('near') or not g or g != int(user32.GetForegroundWindow() or 0):
+                    continue
+            if hk:
+                w[i + 1] = hk
+        return w
+
+    msg = wintypes.MSG()
+    user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
+    tm = user32.SetTimer(None, 0, 100, None)
+    bad = {}
+    while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        if msg.message == WM_HOTKEY and 1 <= msg.wParam <= 3:
+            kernel32.SetEvent(evs[msg.wParam - 1])
+            continue
+        if msg.message != WM_TIMER:
+            continue
+        if kernel32.WaitForSingleObject(parent, 0) == 0 or kernel32.WaitForSingleObject(stop, 0) == 0:
+            break
+        c = map_get(mi) or cur
+        if c != cur:
+            cur, bad = c, {}
+            ok = {}
+        w = want(cur)
+        for i in [i for i in on if w.get(i) != on[i]]:
+            user32.UnregisterHotKey(None, i)
+            del on[i]
+        for i, hk in w.items():
+            if i in on or bad.get(i) == hk:
+                continue
+            good = bool(user32.RegisterHotKey(None, i, hk[0] | MOD_NOREPEAT, hk[1]))
+            ok[KEY_NAMES[i - 1]] = good
+            if good:
+                on[i] = hk
+            else:
+                bad[i] = hk
+        out = {'ready': 1, 'ok': ok}
+        if json.dumps(out) != sent:
+            sent = json.dumps(out)
+            map_put(mo, out)
+    user32.KillTimer(None, tm)
+    for i in on:
+        user32.UnregisterHotKey(None, i)
+
+
+class Keys:
+    """게임 중 단축키 도우미 켜기 · 끄기 · 상태(off · starting · on · denied · failed)"""
+
+    def __init__(self, cmd, on_key, on_change):
+        self.cmd, self.on_key, self.on_change = cmd, on_key, on_change
+        self.state, self.gen, self.ok, self.last = 'off', 0, {}, None
+        self.h = self.mi = self.mo = None
+        self.evs, self.lock = [], threading.Lock()
+
+    def _set(self, gen, state):
+        if gen == self.gen and state != self.state:
+            self.state = state
+            log('게임 중 단축키', state)
+            self.on_change()
+
+    def conf(self, obj):   # 단축키 · 근처 항목 창 · 잠시 멈춤이 바뀔 때마다
+        self.last = obj
+        m = self.mi
+        if m is not None:
+            try:
+                map_put(m, obj)
+            except ValueError:
+                pass
+
+    def start(self):
+        with self.lock:
+            if self.state in ('starting', 'on'):
+                return
+            self.gen += 1
+            self.state = 'starting'
+            gen = self.gen
+        self.on_change()
+        threading.Thread(target=self._run, args=(gen,), daemon=True).start()
+
+    def _run(self, gen):
+        import mmap
+        base = f'Local\\PromiliaOverlay.keys.{os.getpid()}.{gen}'
+        stop = kernel32.CreateEventW(None, True, False, base + '.stop')
+        evs = [kernel32.CreateEventW(None, False, False, base + '.' + k) for k in KEY_NAMES]
+        mi, mo = mmap.mmap(-1, KEY_MAP, base + '.in'), mmap.mmap(-1, KEY_MAP, base + '.out')
+        h, end = None, 'failed'
+        try:
+            exe, args = self.cmd(['--keys', base, '--parent', str(os.getpid())])
+            sei = SEI(cbSize=ctypes.sizeof(SEI), fMask=0x40 | 0x400, lpVerb=_arg('--keys-verb') or 'runas', lpFile=exe,   # --keys-verb open = 시험(권한 창 없이)
+                      lpParameters=subprocess.list2cmdline(args), lpDirectory=DATA, nShow=0)
+            if not shell32.ShellExecuteExW(ctypes.byref(sei)):
+                end = 'denied' if ctypes.get_last_error() == 1223 else 'failed'
+                return
+            h = sei.hProcess
+            with self.lock:
+                if gen != self.gen:
+                    kernel32.SetEvent(stop)
+                    return
+                self.stop_ev, self.h, self.mi, self.mo = stop, h, mi, mo
+            if self.last is not None:
+                map_put(mi, self.last)
+            arr = (wintypes.HANDLE * 4)(h, *evs)
+            t0 = time.time()
+            while gen == self.gen:
+                n = kernel32.WaitForMultipleObjects(4, arr, False, 200)
+                if n == 0:   # 도우미가 끝남
+                    end = 'failed'
+                    return
+                if 1 <= n <= 3:
+                    self.on_key(KEY_NAMES[n - 1])
+                    continue
+                o = map_get(mo)
+                if o and o.get('ready'):
+                    if o.get('ok') != self.ok:
+                        self.ok = o.get('ok') or {}
+                        if self.state == 'on':
+                            self.on_change()
+                    self._set(gen, 'on')
+                elif time.time() - t0 > 60:
+                    return
+        except Exception as e:
+            log('게임 중 단축키 오류', e)
+        finally:
+            with self.lock:
+                if self.mi is mi:
+                    self.h = self.mi = self.mo = None
+            kernel32.SetEvent(stop)
+            if h:
+                kernel32.WaitForSingleObject(h, 1500)
+                kernel32.CloseHandle(h)
+            for e in (stop, *evs):
+                kernel32.CloseHandle(e)
+            mi.close()
+            mo.close()
+            self._set(gen, end)
+            self.on_change()   # 도우미가 키를 놓은 뒤에 오버레이가 다시 등록
+
+    def stop(self):
+        with self.lock:
+            self.gen += 1
+            self.state, self.ok = 'off', {}
+
+
 # ── 한 번만 실행 (두 번째로 켜면 켜진 쪽 항목 창을 보여 줌) ──
 SHOW_EVENT = 'Local\\PromiliaOverlay.show' + PROFILE
+
+
+# ── 게임에 맞춰 켜기 · 끄기 (12-29 사용자 지시 · 설정에서 켬 · 기본 꺼짐) ──
+# 자동 실행: 윈도우 시작 프로그램에 이 exe 를 `--wait` 로 등록 → 화면 없이 3초마다 실행 중인 프로그램 이름만 보다가 게임이 켜지면 오버레이를 켜고 자신은 끝남.
+#   오버레이가 떠 있는 동안에는 대기 프로그램이 없음(업데이트 때 exe 를 붙잡지 않게) · 오버레이를 끌 때 다시 켬(`--after` = 지금 켜져 있는 게임이 한 번 꺼진 뒤부터)
+# 자동 종료: 게임이 켜진 것을 본 뒤 10초 넘게 없으면 끔. 게임 파일 · 메모리는 보지 않음
+GAME_EXE = ((PROFILE and _arg('--game')) or 'AzurPromilia.exe').lower()   # --game = 시험 프로필에서만(다른 프로그램을 게임으로 봄)
+RUN_KEY, RUN_NAME = r'Software\Microsoft\Windows\CurrentVersion\Run', 'PromiliaOverlay' + ('-' + PROFILE if PROFILE else '')
+
+
+class PROCESSENTRY32W(ctypes.Structure):
+    _fields_ = [('dwSize', wintypes.DWORD), ('cntUsage', wintypes.DWORD), ('th32ProcessID', wintypes.DWORD), ('th32DefaultHeapID', ctypes.c_size_t),
+                ('th32ModuleID', wintypes.DWORD), ('cntThreads', wintypes.DWORD), ('th32ParentProcessID', wintypes.DWORD), ('pcPriClassBase', wintypes.LONG),
+                ('dwFlags', wintypes.DWORD), ('szExeFile', wintypes.WCHAR * 260)]
+
+
+kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+kernel32.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+kernel32.Process32FirstW.argtypes = kernel32.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W))
+kernel32.OpenMutexW.restype = wintypes.HANDLE
+kernel32.OpenMutexW.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
+
+
+def game_on():
+    """게임이 실행 중인지 (목록을 못 읽으면 None)"""
+    h = kernel32.CreateToolhelp32Snapshot(2, 0)
+    if not h or h == ctypes.c_void_p(-1).value:
+        return None
+    try:
+        e = PROCESSENTRY32W(dwSize=ctypes.sizeof(PROCESSENTRY32W))
+        ok = kernel32.Process32FirstW(h, ctypes.byref(e))
+        while ok:
+            if e.szExeFile.lower() == GAME_EXE:
+                return True
+            ok = kernel32.Process32NextW(h, ctypes.byref(e))
+        return False
+    finally:
+        kernel32.CloseHandle(h)
+
+
+def self_cmd(extra):
+    if PROFILE:   # 시험 프로필은 시험 인자를 그대로 넘김
+        extra = extra + ['--profile', PROFILE, '--site', SITE, '--game', GAME_EXE]
+    if FROZEN:
+        return [sys.executable] + extra
+    pyw = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
+    return [pyw if os.path.exists(pyw) else sys.executable, os.path.abspath(__file__)] + extra
+
+
+def clean_env():   # exe 가 자기 자신을 새로 켤 때: PyInstaller 변수를 지워야 새 exe 가 자기 임시 폴더를 씀
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(('_PYI', '_MEIPASS', 'PYINSTALLER'))}
+    env['PYINSTALLER_RESET_ENVIRONMENT'] = '1'
+    return env
+
+
+def spawn_self(extra):
+    try:
+        subprocess.Popen(self_cmd(extra), env=clean_env(), close_fds=True, cwd=DATA)
+        return True
+    except OSError as e:
+        log('다시 켜기 실패', extra, e)
+        return False
+
+
+def autorun_set(on):
+    """윈도우 시작 프로그램 등록 · 지움 (이 사용자만 · 관리자 권한 필요 없음) → 됐으면 True"""
+    import winreg
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+            if on:
+                winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, subprocess.list2cmdline(self_cmd(['--wait'])))
+            else:
+                try:
+                    winreg.DeleteValue(k, RUN_NAME)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError as e:
+        log('시작 프로그램 등록 실패', e)
+        return False
+
+
+def run_wait():
+    """대기 프로그램 (`--wait`) — 화면 없음"""
+    kernel32.CreateMutexW(None, False, 'Local\\PromiliaOverlay.wait' + PROFILE)
+    if ctypes.get_last_error() == 183 or not load_cfg()['game_run']:
+        return
+    pid = int(_arg('--parent') or 0)
+    h = kernel32.OpenProcess(SYNCHRONIZE, False, pid) if pid else None
+    if h:   # 끄는 중인 오버레이가 다 꺼질 때까지
+        kernel32.WaitForSingleObject(h, 20000)
+        kernel32.CloseHandle(h)
+    armed = '--after' not in sys.argv
+    while True:
+        m = kernel32.OpenMutexW(SYNCHRONIZE, False, 'Local\\PromiliaOverlay.single' + PROFILE)
+        if m:   # 사용자가 직접 켰음 → 끌 때 오버레이가 다시 대기를 켬
+            kernel32.CloseHandle(m)
+            return
+        on = game_on()
+        if on is False:
+            armed = True
+        elif on and armed:
+            log('게임이 켜져 오버레이를 켬')
+            spawn_self(['--auto'])
+            return
+        time.sleep(3)
 
 
 def single_instance():
@@ -589,6 +977,14 @@ def run_ui():
         cfg['gacha_wh'] = 1
     if not isinstance(cfg['alpha'], dict):
         cfg['alpha'] = {}
+    if not isinstance(cfg['locks'], dict):
+        cfg['locks'] = {}
+    if cfg['special'] is None:   # 예전 버전에서 잃어버린 값 — 이미지 엔진 설정에는 남아 있음
+        try:
+            with open(os.path.join(DATA, 'engine-img', 'promilia-tracker2.json'), encoding='utf-8') as f:
+                cfg['special'] = bool(json.load(f).get('special'))
+        except (OSError, ValueError, AttributeError):
+            cfg['special'] = False
     S = (user32.GetDpiForSystem() or 96) / 96.0
     px = lambda v: int(round(v * S))
     col = lambda k: Color.FromArgb(*C[k])
@@ -612,6 +1008,15 @@ def run_ui():
 
     def hwnd_of(form):
         return int(form.Handle.ToInt64())
+
+    def no_alttab(form):
+        """12-28 사용자 지시: 오버레이 창은 Alt+Tab · 작업 보기에 나오지 않음 — ShowInTaskbar=False 는 작업 표시줄에서만 빠져서 보조 창(TOOLWINDOW) 표시를 붙임
+        HandleCreated 안에서 바로 붙이면 WinForms 가 창 만들기를 마치며 지워서(12-28 확인) 만들기가 끝난 뒤 · 화면에 보일 때마다 붙임"""
+        def mark(_s=None, _e=None):
+            hw = hwnd_of(form)
+            user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, (user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW)
+        form.HandleCreated += lambda _s, _e: form.BeginInvoke(Action(mark))
+        form.VisibleChanged += lambda _s, _e: mark() if form.Visible and form.IsHandleCreated else None
 
     def dwm(form, attr, val):
         try:
@@ -639,6 +1044,42 @@ def run_ui():
         except Exception:
             return ''
 
+    def star_path(cx, cy, r):   # 네 갈래 별 — 24 칸 그림의 M12 1.5C12.9 8 16 11.1 22.5 12 … 을 그 자리 · 크기로
+        k, gp = r / 10.5, D2.GraphicsPath()
+        P = lambda x, y: PointF(float(cx + (x - 12) * k), float(cy + (y - 12) * k))
+        for a, b, c, d in (((12, 1.5), (12.9, 8), (16, 11.1), (22.5, 12)), ((22.5, 12), (16, 12.9), (12.9, 16), (12, 22.5)),
+                           ((12, 22.5), (11.1, 16), (8, 12.9), (1.5, 12)), ((1.5, 12), (8, 11.1), (11.1, 8), (12, 1.5))):
+            gp.AddBezier(P(*a), P(*b), P(*c), P(*d))
+        gp.CloseFigure()
+        return gp
+
+    # ── 창마다 잠금 (12-29 사용자 지시) ──
+    # 잠근 창은 창 전체가 마우스를 게임으로 넘겨서(WS_EX_TRANSPARENT) 자물쇠도 못 누름 → 마우스가 위 막대에 오는 동안만 넘기지 않음. 잠근 창이 보일 때만 도는 타이머
+    def lock_wins():
+        return [w for w in list(W.values()) if w.bar is not None and w.key not in NO_CT]
+
+    def all_locked():   # 「모든 창 잠금」 표시 — 열린 창이 모두 잠겨 있으면 켜짐
+        ws = lock_wins()
+        return all(w.locked() for w in ws) if ws else st['click']
+
+    def lock_tick(_s=None, _e=None):
+        ws = [w for w in lock_wins() if w.locked() and w.form.Visible]
+        if not ws:
+            return lock_t.Stop()
+        if user32.GetCapture():   # 막대 · 투명도 손잡이를 끄는 중
+            return
+        ci = CURSORINFO(cbSize=ctypes.sizeof(CURSORINFO))
+        see = bool(user32.GetCursorInfo(ctypes.byref(ci))) and ci.flags != 0   # 게임이 마우스를 감춘 동안(시점 조작)은 막대도 넘김
+        pt = Point(ci.pt.x, ci.pt.y)
+        for w in ws:
+            over = see and w.bar.RectangleToScreen(w.bar.ClientRectangle).Contains(pt)
+            if over != w.over:
+                w.over = over
+                w.apply_style()
+    lock_t = WF.Timer()
+    lock_t.Interval = 40
+    lock_t.Tick += lock_tick
+
     def double_buffer(ctrl):
         try:
             ctrl.GetType().GetProperty('DoubleBuffered', BindingFlags.NonPublic | BindingFlags.Instance).SetValue(ctrl, True, None)
@@ -652,10 +1093,13 @@ def run_ui():
             self.pair = None
             self.icon, self.iconized = None, False   # 모험맵 한쪽을 접었을 때의 작은 아이콘 창
             self.closing = False
+            self.bar = self.slider = self.b_lock = None
+            self.over = False            # 마우스가 위 막대에 있음(잠근 창도 막대는 눌림)
             self.pending = None          # 지도 창: 팝업을 받을 준비가 되면 할 일
             self.alpha = float(cfg['alpha'].get(key, 0.94 if key in BAND else alpha)) if (bar or key in ('bar',) + BAND) else 1.0   # 툴바도 투명도(툴바 아래 막대 · 12-13)
             self.alpha = min(1.0, max(0.2, self.alpha))
             f = self.form = WF.Form()
+            no_alttab(f)
             f.Text = ''
             f.ShowInTaskbar = False
             f.TopMost = True
@@ -728,25 +1172,28 @@ def run_ui():
             sl.MouseWheel += lambda _s, e: (self.set_alpha(self.alpha + (0.05 if e.Delta > 0 else -0.05)), self.save_alpha())
             sl.MouseEnter += lambda _s, _e: sl.Focus()
             bar.Controls.Add(sl)
+            if self.key not in NO_CT:   # 12-29 사용자 지시: 창마다 따로 잠금(클릭 통과) — 투명도 막대 바로 오른쪽
+                self.b_lock = self._btn('', '', self.toggle_lock, lock=True)
             # 12-16 사용자 지시: 단추는 _ · X 둘만 — 최대화는 위 막대 두 번 누르기 · 모험맵의 _ 는 작은 아이콘으로 접기(예전엔 아이콘 없이 숨었음)
             fold = self.key in ('/map', '/map:view', DT)
             self.b_min = self._btn('', '작은 아이콘으로 접기' if fold else '숨기기 (툴바에서 다시 열기)', self.to_icon if fold else self.hide)
             self._btn('', '닫기' if self.key == DT or not fold else '모험맵 닫기 (필터 · 지도 함께)', self.close, danger=True)
             f.Controls.Add(bar)   # 막대가 먼저 자리를 잡고(위) 나머지를 페이지가 채움
 
-        def _btn(self, glyph, tiptext, fn, danger=False):
+        def _btn(self, glyph, tiptext, fn, danger=False, lock=False):
             b = WF.Label()
             b.Text, b.Font, b.ForeColor, b.BackColor = glyph, ico_font, col('tx2'), col('bar')
             b.TextAlign = ContentAlignment.MiddleCenter
             b.Width = px(42)
             b.Dock = WF.DockStyle.Right
             hov = col('danger') if danger else col('hov')
+            on = lambda: lock and self.locked()   # 잠근 자물쇠는 금색
 
             def enter(_s, _e):
-                b.BackColor, b.ForeColor = hov, col('tx')
+                b.BackColor, b.ForeColor = hov, col('gold' if on() else 'tx')
 
             def leave(_s, _e):
-                b.BackColor, b.ForeColor = col('bar'), col('tx2')
+                b.BackColor, b.ForeColor = col('bar'), col('gold' if on() else 'tx2')
             b.MouseEnter += enter
             b.MouseLeave += leave
             # 누르는 순간 동작 (12-13): 비활성 창을 누르면 활성화되며 웹 화면이 포커스를 가져가 「손 뗌」이 사라져 Click 이 안 됐음(두 번 눌러야 했음)
@@ -754,6 +1201,24 @@ def run_ui():
             tip.SetToolTip(b, tiptext)
             self.bar.Controls.Add(b)   # 나중에 넣은 것이 더 오른쪽
             return b
+
+        def locked(self):   # 이 창의 잠금 = 창마다 고른 값 · 없으면 「모든 창 잠금」 값
+            return self.bar is not None and self.key not in NO_CT and bool(cfg['locks'].get(self.key, st['click']))
+
+        def toggle_lock(self):
+            cfg['locks'][self.key] = not self.locked()
+            save_cfg(cfg)
+            self.over = True   # 방금 막대를 눌렀음
+            self.apply_style()
+            push_state()
+
+        def paint_lock(self):
+            b, v = self.b_lock, self.locked()
+            if b is None or getattr(self, 'lock_v', None) == v:
+                return
+            self.lock_v = v
+            b.Text, b.ForeColor = chr(0xE72E if v else 0xE785), col('gold' if v else 'tx2')
+            tip.SetToolTip(b, '잠금 해제 (창을 다시 누를 수 있음)' if v else '이 창 잠금 (창 안을 눌러도 아래 게임이 눌림 · 위 막대는 그대로 눌림)')
 
         def _track(self):
             w, h = self.slider.Width, self.slider.Height
@@ -772,9 +1237,13 @@ def run_ui():
             pg = Pen(br, float(px(4)))
             pg.StartCap = pg.EndCap = D2.LineCap.Round
             g.DrawLine(pg, float(x0), float(y), float(xv), float(y))
-            r = float(px(6))
-            g.FillEllipse(SolidBrush(Color.FromArgb(243, 220, 160)), float(xv - r), float(y - r), r * 2, r * 2)
-            g.DrawEllipse(Pen(Color.FromArgb(27, 20, 6), float(px(1.5))), float(xv - r), float(y - r), r * 2, r * 2)
+            # 12-29 사용자 지시: 손잡이 = 사이트와 같은 Sparkle(네 갈래 별 · codex-dialog.css 의 그림과 같은 모양 · 색)
+            r = float(px(9))
+            halo, star = star_path(xv, y, r * 1.22), star_path(xv, y, r)
+            g.FillPath(SolidBrush(Color.FromArgb(70, *C['gold'])), halo)
+            sb = D2.LinearGradientBrush(PointF(float(xv - r), float(y - r)), PointF(float(xv + r), float(y + r)), Color.FromArgb(255, 243, 196), Color.FromArgb(184, 134, 47))
+            g.FillPath(sb, star)
+            g.DrawPath(Pen(Color.FromArgb(122, 90, 28), float(S)), star)
 
         def _slide(self, _s, e):
             x0, x1, _y = self._track()
@@ -804,10 +1273,15 @@ def run_ui():
                 user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, ex)
                 user32.SetLayeredWindowAttributes(hw, 0, int(round(self.alpha * 255)), LWA_ALPHA)   # 안내 창 아래 투명도 막대(12-20)
                 return
-            if not f.IsHandleCreated or not getattr(self, 'bar', None):
+            if self.bar is None:
+                return
+            self.paint_lock()
+            if not f.IsHandleCreated:
                 return
             hw = hwnd_of(f)
-            ct = st['click'] and self.key not in NO_CT
+            if self.locked():
+                lock_t.Start()
+            ct = self.locked() and not self.over
             ex = user32.GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_LAYERED
             ex = (ex | WS_EX_TRANSPARENT) if ct else (ex & ~WS_EX_TRANSPARENT)
             user32.SetWindowLongPtrW(hw, GWL_EXSTYLE, ex)
@@ -855,6 +1329,7 @@ def run_ui():
             self.form.Hide()
             if self.icon is None:
                 m = self.icon = WF.Form()
+                no_alttab(m)
                 m.FormBorderStyle = getattr(WF.FormBorderStyle, 'None')
                 m.ShowInTaskbar = False
                 m.TopMost = True
@@ -1181,7 +1656,10 @@ def run_ui():
     def start_app():
         if st['started']:
             return
+        st['sp_at'] = time.time() + (5 if cfg['trk_auto'] and cfg['trk_kind'] else 0)   # 트래커가 자동으로 켜질 때는 감지 프로세스가 잠깐 켜졌다 꺼지지 않게 기다림
         st['started'] = True
+        if cfg.get('hk_adm') and not is_admin():   # 게임 중 단축키를 켜 둔 사용자 — 시작할 때 권한 창 한 번
+            keys.start()
         s = W.get('start')
         if s is not None:
             s.close()
@@ -1189,6 +1667,9 @@ def run_ui():
         if b is not None:
             b.show(False)
             b.post({'t': 'expand'})
+        if cfg['trk_auto'] and cfg['trk_kind'] in ('mem', 'img') and eng.kind == 'off':   # 12-31 트래커 자동 실행 (메모리는 이때 관리자 권한을 물음)
+            log('트래커 자동 실행', cfg['trk_kind'])
+            threading.Thread(target=eng.start, args=(cfg['trk_kind'],), daemon=True).start()
         push_state()
 
     # ── 모든 창 숨기기 · 보이기 · 클릭 통과 ──
@@ -1217,8 +1698,9 @@ def run_ui():
         near_sync()
         push_state()
 
-    def set_click(on):
+    def set_click(on):   # 모든 창 한꺼번에(메뉴 자물쇠 · 단축키 · 설정) — 창마다 고른 값은 지움
         st['click'] = cfg['click_through'] = bool(on)
+        cfg['locks'] = {}
         save_cfg(cfg)
         for w in list(W.values()):
             w.apply_style()
@@ -1251,8 +1733,8 @@ def run_ui():
                 continue
             vis = w.form.Visible or (k == '/map' and w.pair is not None and w.pair.form.Visible)   # 모험맵은 두 창 중 하나라도 보이면 '보임'
             wins[k] = 'vis' if vis else 'hid'
-        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, gclr=1, spf=1, sp=bool(cfg.get('special', False)), navA=float(cfg['alpha'].get(NAV, 0.94)), near=2, chest=1, nearA=float(cfg['alpha'].get(NEAR, 0.94)), wins=wins, click=st['click'], allHidden=st['all_hidden'],
-                    hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or '', 'near': cfg.get('hk_near') or ''}, hkOk=dict(st['hk_ok']),
+        return dict(t='state', ver=VER, upd=1, mem=1, rep=1, gclr=1, spf=1, rk=1, sp=bool(cfg.get('special', False)), spt=bool(cfg['sp_trk']), ta=bool(cfg['trk_auto']), navA=float(cfg['alpha'].get(NAV, 0.94)), near=2, chest=1, nearA=float(cfg['alpha'].get(NEAR, 0.94)), hka=keys.state, hkAdm=bool(cfg.get('hk_adm')), wins=wins, click=all_locked(), wl=1, gr=bool(cfg['game_run']), gq=bool(cfg['game_quit']), allHidden=st['all_hidden'],
+                    hk={'toggle': cfg.get('hk_toggle') or '', 'click': cfg.get('hk_click') or '', 'near': cfg.get('hk_near') or ''}, hkOk=dict(keys.ok if keys.state == 'on' else st['hk_ok']),
                     eng=eng.state, engKind=eng.kind, admin=is_admin(), diag=diag_state(), barAlpha=(W['bar'].alpha if 'bar' in W else 1.0),
                     rm=(st['ctl'] if eng_live() and st['ctl'] else None))   # rm = 외부 기기 연결 상태(이 오버레이가 켠 엔진이 돌 때만)
 
@@ -1269,7 +1751,8 @@ def run_ui():
     eng = Engine(lambda: invoke(push_state))
 
     # ── 엔진 제어(외부 기기 연결 · 로그 동의) · 로그 생성 (12-13 사용자 지시) ──
-    ENG_CFG = {'mem': 'promilia-tracker.json', 'img': 'promilia-tracker2.json'}   # 엔진(트래커)의 설정 파일 이름
+    ENG_CFG = {'mem': 'promilia-tracker.json', 'img': 'promilia-tracker2.json', 'sp': SP_CFG}   # 엔진(트래커)의 설정 파일 이름 (사용자 PC 에 이미 있는 이름이라 바꾸지 않음)
+    spw = SpWatch(eng._cmd)
     st['ctl'] = {}   # 엔진이 알려 준 상태(ctl-state.json)
 
     def eng_dir(kind):
@@ -1278,8 +1761,16 @@ def run_ui():
     def eng_live():   # 이 오버레이가 켠 엔진이 돌고 있으면 그 종류
         return eng.kind if eng.kind in ('mem', 'img') and eng.state in ('starting', 'ready') else ''
 
-    def ctl(op, **kw):
-        k = eng_live()
+    def sp_loop():   # 12-31: 알림이 켜져 있고 · 「트래커 연결 시에만」이 아니고 · 이 오버레이의 트래커가 안 돌 때만 감지 프로세스를 켬(따로 켠 옛 트래커에는 이 감지가 없어 그때도 켬)
+        while not st['quitting']:
+            try:
+                spw.sync(bool(st['started'] and cfg.get('special') and not cfg['sp_trk'] and not eng_live() and time.time() > st.get('sp_at', 0)))
+            except Exception:
+                log('SPECIAL 감지 관리 오류', traceback.format_exc())
+            time.sleep(0.5)
+
+    def ctl(op, to='', **kw):
+        k = to or eng_live()
         if not k:
             return None
         cid = time.time_ns()
@@ -1310,10 +1801,8 @@ def run_ui():
             time.sleep(0.5)
 
     def diag_mod():
-        if not FROZEN:
-            p = os.path.join(ROOT, 'promilia-tracker-common')
-            if p not in sys.path:
-                sys.path.insert(0, p)
+        if not FROZEN and ENGINE_SRC not in sys.path:
+            sys.path.insert(0, ENGINE_SRC)
         import diag
         return diag
 
@@ -1367,6 +1856,8 @@ def run_ui():
             if k == live:
                 ctl('diag', yes=bool(yes))
                 continue
+            if k == 'sp' and spw.live():   # 도는 감지 프로세스에도 알리고 파일에도 적음(막 켜지는 중이면 파일을 읽음)
+                ctl('diag', 'sp', yes=bool(yes))
             p = os.path.join(eng_dir(k), name)
             try:
                 os.makedirs(eng_dir(k), exist_ok=True)
@@ -1393,6 +1884,16 @@ def run_ui():
                 if st['ctl'].get('done') == cid:
                     break
                 time.sleep(0.15)
+        if spw.live():   # 12-31 트래커 없이 도는 SPECIAL 감지의 상태 · 알림 순간 화면
+            cid = ctl('dump', 'sp')
+            for _ in range(20):
+                try:
+                    with open(os.path.join(eng_dir('sp'), 'ctl-state.json'), encoding='utf-8') as f:
+                        if json.load(f).get('done') == cid:
+                            break
+                except (OSError, ValueError):
+                    pass
+                time.sleep(0.15)
         desk = os.path.join(os.path.expanduser('~'), 'Desktop')
         path = os.path.join(DATA if report else desk if os.path.isdir(desk) else DATA, time.strftime('PromiliaOverlay-진단-%y%m%d-%H%M%S.zip'))   # 오류 제보용은 바탕화면이 아니라 자료 폴더(보낸 뒤 지움)
         summary = dict(overlay=VER, made=time.strftime('%Y-%m-%d %H:%M:%S'), site=SITE, engine=eng.kind, engine_state=eng.state, admin=is_admin(),
@@ -1401,7 +1902,7 @@ def run_ui():
         import zipfile
         with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
             z.writestr('요약.json', dg._mask(json.dumps(summary, ensure_ascii=False, indent=1, default=str)))
-            for k in ('mem', 'img'):   # 12-19 1.1.2: 두 엔진 로그
+            for k in ('mem', 'img', 'sp'):   # 12-19 1.1.2: 두 엔진 로그 · 12-31 SPECIAL 감지 프로세스
                 d = eng_dir(k)
                 name = dg.LOG_NAME['mem' if k == 'mem' else 'ocr']
                 for n in (name + '.1', name, 'engine.log'):
@@ -1410,7 +1911,7 @@ def run_ui():
                         with open(p, encoding='utf-8', errors='replace') as f:
                             z.writestr(f'engine-{k}/{n}', dg._mask(f.read()))
                 dd = os.path.join(d, 'dump')
-                if k == eng_live() and os.path.isdir(dd):
+                if (k == eng_live() or k == 'sp' and spw.live()) and os.path.isdir(dd):
                     for n in os.listdir(dd):
                         z.write(os.path.join(dd, n), f'engine-{k}/{n}')
             for n in ('overlay.log.old', 'overlay.log'):
@@ -1528,6 +2029,15 @@ def run_ui():
         elif t == 'special':   # SPECIAL 키보 알림 켜기 · 끄기 (설정 창)
             set_special(bool(d.get('v')))
             push_state()
+        elif t == 'sptrk':     # 12-31 「트래커 연결 시에만 작동」
+            cfg['sp_trk'] = bool(d.get('v'))
+            save_cfg(cfg)
+            push_state()
+        elif t == 'trkauto':   # 12-31 「다음부터 트래커 자동 실행하기」 — 방식은 「트래커 시작」을 누를 때(또는 지금 도는 것) 기억
+            cfg['trk_auto'] = bool(d.get('v'))
+            cfg['trk_kind'] = eng.kind if cfg['trk_auto'] and eng.kind in ('mem', 'img') and eng.state in ('starting', 'ready', 'external') else ''
+            save_cfg(cfg)
+            push_state()
         elif t == 'diag':     # 로그 수집 동의 · 로그 생성
             if d.get('a') == 'consent':
                 set_consent(bool(d.get('v')))
@@ -1554,6 +2064,9 @@ def run_ui():
             reset_all()
         elif t == 'engine':
             k = d.get('kind')
+            if k in ('mem', 'img') and cfg['trk_auto'] and cfg['trk_kind'] != k:   # 다음에 자동 실행할 방식
+                cfg['trk_kind'] = k
+                save_cfg(cfg)
             if k in ('mem', 'img') and eng.kind == k and eng.state in ('starting', 'ready', 'external'):
                 return push_state()   # 이미 켜져 있음 (모험맵을 다시 열 때 등)
             threading.Thread(target=(lambda: eng.start(k)) if k in ('mem', 'img') else eng.stop, daemon=True).start()   # 12-19 1.1.2: 메모리 다시
@@ -1574,6 +2087,10 @@ def run_ui():
             cfg['hk_' + d['k']] = v if (not v or parse_hotkey(v)) else cfg.get('hk_' + d['k'])
             save_cfg(cfg)
             rehotkey()
+        elif t in ('gamerun', 'gamequit'):   # 12-29 게임 실행 시 자동 실행 · 게임 종료 시 자동 종료
+            set_game('game_run' if t == 'gamerun' else 'game_quit', bool(d.get('v')))
+        elif t == 'hkadm':   # 12-27 게임 중 단축키 켜기 · 끄기(켤 때 Windows 권한 창)
+            keys_want(bool(d.get('v')))
         elif t == 'hkcap':
             st['hk_pause'] = bool(d.get('on'))
             rehotkey()
@@ -1617,6 +2134,7 @@ def run_ui():
         ht = WF.TextRenderer.MeasureText(title, nt_font, Size(tw, 4000), flags).Height
         h = px(13) + ht + (px(5) + hb if body else 0) + px(14)
         f = WF.Form()
+        no_alttab(f)
         f.FormBorderStyle = getattr(WF.FormBorderStyle, 'None')
         f.ShowInTaskbar = False
         f.TopMost = True
@@ -1754,7 +2272,7 @@ def run_ui():
             b.show(False)
     m_bar = mi('툴바 보기', show_bar)
     m_all = mi('', toggle_all)
-    m_click = mi('', lambda: set_click(not st['click']))
+    m_click = mi('', lambda: set_click(not all_locked()))
     m_reset = mi('창 위치 · 크기 처음대로', reset_all)
     m_quit = mi('끄기', lambda: quit_app())
     for it in (m_bar, m_all, m_click, m_reset, WF.ToolStripSeparator(), m_quit):
@@ -1768,16 +2286,44 @@ def run_ui():
 
     def refresh_menu():
         m_all.Text = ('오버레이 창 모두 보이기' if st['all_hidden'] else '오버레이 창 모두 숨기기') + hk_txt('toggle')
-        m_click.Text = '클릭 통과' + hk_txt('click')
-        m_click.Checked = st['click']
+        m_click.Text = '모든 창 잠금 (클릭 통과)' + hk_txt('click')
+        m_click.Checked = all_locked()
 
     # ── 단축키 (게임이 앞에 있어도 · RegisterHotKey · 바꾸면 다시 등록) ──
-    HK_ACTS = [('toggle', toggle_all), ('click', lambda: set_click(not st['click']))]
-    HK_NEAR = 9   # 가장 가까운 근처 항목 발견 처리(12-26 · 기본 Z) — 한 글자 키라 게임이 앞에 있고 근처 항목 창이 떠 있을 때만 등록하고 아니면 바로 풂
+    HK_ACTS = [('toggle', toggle_all), ('click', lambda: set_click(not all_locked()))]
+    HK_NEAR = 9   # 가장 가까운 근처 항목 발견 처리(12-26 · 기본 4 · 1.1.7 까지는 Z) — 한 글자 키라 게임이 앞에 있고 근처 항목 창이 떠 있을 때만 등록하고 아니면 바로 풂
 
     def near_key():
         if '/map' in W and st['near_on']:
             W['/map'].post({'t': 'near', 'key': 1})
+
+    # 12-27 게임 중 단축키 도우미(관리자 권한 · 단축키만)
+    def on_key(k):
+        invoke(near_key if k == 'near' else dict(HK_ACTS)[k])
+
+    def keys_changed():
+        if st['quitting']:
+            return
+        if keys.state == 'denied' and cfg.get('hk_adm'):   # 권한 창에서 「아니요」 → 스위치도 꺼서 켤 때마다 다시 묻지 않게
+            cfg['hk_adm'] = False
+            save_cfg(cfg)
+        rehotkey()   # 도우미가 켜지거나 꺼지면 이쪽 등록을 풀거나 다시 함
+        invoke(push_state)
+
+    def keys_conf():
+        c = {'hk': {k: cfg.get('hk_' + k) or '' for k in KEY_NAMES}, 'near': bool(st['near_on']), 'pause': bool(st['hk_pause']), 'go': bool(st.get('hk_go'))}
+        if c != keys.last:
+            keys.conf(c)
+
+    def keys_want(v):
+        cfg['hk_adm'] = bool(v)
+        save_cfg(cfg)
+        if v and not is_admin():
+            keys.start()
+        elif not v:
+            keys.stop()
+        push_state()
+    keys = Keys(eng._cmd, on_key, keys_changed)
 
     def hotkey_loop():
         st['hk_tid'] = kernel32.GetCurrentThreadId()
@@ -1793,7 +2339,7 @@ def run_ui():
         def near_reg():
             hk = parse_hotkey(cfg.get('hk_near'))
             want = False
-            if hk and st['near_on'] and not st['hk_pause'] and not nk['bad']:
+            if hk and keys.state != 'on' and st['near_on'] and not st['hk_pause'] and not nk['bad']:
                 g = int(user32.FindWindowW(None, 'AzurPromilia') or 0)
                 want = bool(g) and g == int(user32.GetForegroundWindow() or 0)
             if not want:
@@ -1812,7 +2358,9 @@ def run_ui():
             for i in range(len(HK_ACTS)):
                 user32.UnregisterHotKey(None, i + 1)
             st['hk_ok'] = {}
-            if not st['hk_pause']:
+            st['hk_go'] = keys.state == 'on'
+            keys_conf()
+            if not st['hk_pause'] and keys.state != 'on':   # 도우미가 켜져 있으면 그쪽이 받음(같은 키를 두 곳에 등록할 수 없음)
                 for i, (k, _fn) in enumerate(HK_ACTS):
                     hk = parse_hotkey(cfg.get('hk_' + k))
                     if hk:
@@ -1830,6 +2378,7 @@ def run_ui():
                 invoke(near_key)
             elif msg.message == WM_TIMER:
                 near_reg()
+                keys_conf()
             elif msg.message == WM_APP + 1:
                 register()
         user32.KillTimer(None, tm)
@@ -1888,6 +2437,30 @@ def run_ui():
                 tell(st='err', msg='업데이트 실패', page=page)
         threading.Thread(target=job, daemon=True).start()
 
+    # ── 게임에 맞춰 켜기 · 끄기 ──
+    def game_watch():
+        seen, gone = False, None
+        while not st['quitting']:
+            time.sleep(3)
+            on = game_on() if cfg['game_quit'] else None
+            if not cfg['game_quit']:
+                seen = False
+            elif on:
+                seen, gone = True, None
+            elif on is False and seen:
+                gone = gone or time.monotonic()
+                if time.monotonic() - gone >= 10 and not UP['busy'] and '/ov?v=gacha' not in W:   # 업데이트 중 · 관측 기록 수집 창이 열려 있으면(저장 전일 수 있음) 기다림
+                    log('게임이 꺼져 오버레이를 끔')
+                    invoke(quit_app)
+                    return
+
+    def set_game(k, v):
+        if k == 'game_run' and not autorun_set(v):
+            v = cfg[k]
+        cfg[k] = bool(v)
+        save_cfg(cfg)
+        push_state()
+
     # ── 끄기 ──
     def quit_app():
         if st['quitting']:
@@ -1901,10 +2474,13 @@ def run_ui():
         st['quitting'] = True
         if st['hk_tid']:
             user32.PostThreadMessageW(st['hk_tid'], WM_QUIT, 0, 0)
+        keys.stop()
         try:
             eng.stop()
         except Exception:
             pass
+        if spw.ev:
+            kernel32.SetEvent(spw.ev)   # 감지 프로세스도 끝냄(부모가 꺼져도 스스로 끝남)
         ni.Visible = False
         ni.Dispose()
         for w in list(W.values()):
@@ -1913,6 +2489,8 @@ def run_ui():
                 w.wv.Dispose()
             except Exception:
                 pass
+        if cfg['game_run'] and not UP['busy']:   # 다음에 게임을 켤 때를 기다림 (업데이트 중이면 새 버전이 바로 켜짐)
+            spawn_self(['--wait', '--after', '--parent', str(os.getpid())])
         WF.Application.Exit()
 
     # ── 두 번째로 켜면 툴바(또는 시작 화면) ──
@@ -1943,9 +2521,13 @@ def run_ui():
         threading.Thread(target=hotkey_loop, daemon=True).start()
         threading.Thread(target=show_event_loop, daemon=True).start()
         threading.Thread(target=ctl_poll, daemon=True).start()
+        threading.Thread(target=sp_loop, daemon=True).start()
+        threading.Thread(target=game_watch, daemon=True).start()
+        if cfg['game_run']:   # exe 를 옮겼으면 등록된 자리도 새로
+            autorun_set(True)
         make_bar()   # 툴바는 시작 뒤에 보임(미리 불러 둠)
-        s = OvWin('start', '모험맵 오버레이', SITE + '/ov?v=start', saved('start', center(440, 760)), alpha=1.0)
-        s.show(True)
+        s = OvWin('start', '프로밀리아 오버레이', SITE + '/ov?v=start', saved('start', center(440, 760)), alpha=1.0)
+        s.show('--auto' not in sys.argv)   # 게임이 켜져 저절로 켜진 때는 초점을 뺏지 않음
         opts = CoreWebView2EnvironmentOptions()
         # 창을 숨기거나 가려도 지도 · 위치 따라가기 · 그리기가 느려지지 않게
         opts.AdditionalBrowserArguments = '--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows' + (f' --remote-debugging-port={int(_arg("--debug-port") or 9333)}' if DEBUG else '')
@@ -1960,11 +2542,9 @@ def run_ui():
 
 
 def _updater():
-    """기존 트래커의 업데이트 모듈(promilia-tracker-common/updater.py · exe 에는 함께 들어 있음)"""
-    if not FROZEN:
-        d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'promilia-tracker-common')
-        if d not in sys.path:
-            sys.path.insert(0, d)
+    """업데이트 모듈(engine/updater.py · exe 에는 함께 들어 있음)"""
+    if not FROZEN and ENGINE_SRC not in sys.path:
+        sys.path.insert(0, ENGINE_SRC)
     import updater
     return updater
 
@@ -1992,6 +2572,10 @@ def clean_old_exe():
 def main():
     if '--engine' in sys.argv:
         return run_engine()
+    if '--keys' in sys.argv:
+        return run_keys()
+    if '--wait' in sys.argv:
+        return run_wait()
     if FROZEN and any(a.startswith('--updated-from=') for a in sys.argv) and not os.environ.get('PG_OV_CLEAN'):
         # 12-18 (사용자 제보 「업데이트하고 나서 오류 · 실행 안 됨」 · overlay.log: _cffi_backend 없음 → .NET(pythonnet) 시작 실패):
         #   예전 exe 가 새 exe 를 켤 때 PyInstaller 환경 변수(_PYI_* · _MEIPASS2)가 그대로 넘어와 새 exe 가 예전 exe 의 임시 폴더를 씀

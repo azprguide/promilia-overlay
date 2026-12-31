@@ -1,19 +1,16 @@
 @echo off
 rem Promilia Map Overlay - portable exe build (pip install pyinstaller pywebview)
 rem  - WebView2 DLLs: wv2\ (from the pywebview package, Microsoft WebView2 SDK - redistributable)
-rem  - Tracker engines are bundled from ..\promilia-tracker (memory) and ..\promilia-tracker2 (image); shared files from ..\promilia-tracker-common
+rem  - Tracker engines are bundled from engine\ (tracker.py = memory, tracker2.py = image, special.py = SPECIAL Kibo alert)
 rem  - No --uac-admin: only the memory engine asks for admin rights (when the user picks it)
 cd /d "%~dp0"
-if exist "..\promilia-tracker-sync.py" (python "..\promilia-tracker-sync.py" --check || (echo Shared tracker files differ - run promilia-tracker-sync.py first. & pause & exit /b 1))
-rem Item icons for the chest auto-check (from the site data; keeps the old file when it fails)
-python "..\promilia-tracker2\make_chest_items.py"
 rem Output: dist\v<VER>\ (a running exe cannot be overwritten - same as the trackers)
 for /f "tokens=2 delims='" %%v in ('findstr /b /c:"VER = " overlay.py') do set VER=%%v
 python -m PyInstaller --noconfirm --clean --onefile --windowed --distpath dist\v%VER% ^
   --name PromiliaOverlay --icon assets\overlay.ico ^
   --add-data "assets\overlay.ico;assets" ^
   --add-binary "wv2\Microsoft.Web.WebView2.Core.dll;wv2" --add-binary "wv2\Microsoft.Web.WebView2.WinForms.dll;wv2" --add-binary "wv2\WebView2Loader.dll;wv2" ^
-  --paths ..\promilia-tracker-common --paths ..\promilia-tracker --paths ..\promilia-tracker2 ^
+  --paths engine ^
   --hidden-import tracker --hidden-import gacha_history --hidden-import tracker2 --hidden-import capture --hidden-import locator ^
   --hidden-import gacha_ocr --hidden-import pagenum --hidden-import toast --hidden-import special --hidden-import chest --hidden-import chest_items --hidden-import winsound --hidden-import diag --hidden-import relay --hidden-import tls --hidden-import updater ^
   --hidden-import clr --collect-all pythonnet --collect-all clr_loader ^
